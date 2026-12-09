@@ -2613,6 +2613,27 @@ function advanceHour(world, events, nowMs) {
       },
     ];
     const pick = nOptions[cday % nOptions.length];
+    if (pick.reason === 'secret_rendezvous' && pick.actorId === 'yangcaiyun') {
+      world.signals = Array.isArray(world.signals) ? world.signals : [];
+      const existingSig = world.signals.find((s) => s && s.actorId === 'yangcaiyun' && s.placeId === 'goods_shop__backdoor');
+      if (existingSig) {
+        existingSig.active = true;
+        existingSig.day = cday;
+      } else {
+        world.flags = world.flags || {};
+        world.flags.signalSeq = (Number(world.flags.signalSeq) || 0) + 1;
+        world.signals.push({
+          id: `sig_${world.flags.signalSeq}`,
+          actorId: 'yangcaiyun',
+          actorName: '柳如烟',
+          signal: '三短一长',
+          placeId: 'goods_shop__backdoor',
+          placeName: '翟家货栈·后门',
+          day: cday,
+          active: true,
+        });
+      }
+    }
     queueProactive(world, {
       ...pick,
       fallback: pick.text,

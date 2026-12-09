@@ -2153,6 +2153,28 @@ const server = http.createServer(async (req, res) => {
         // 人走进铺子时立刻补客流/当值，不等下一个世界小时，避免进门先看到空楼
         try { runBusinessTraffic(after); saveState(DATA_DIR, after); } catch { /* 忽略 */ }
         const me2 = after.actors?.[actorId] || after.actors?.husband;
+        // 密信赴约联动：若相公赴约到达某建筑后门（如翟家货栈·后门）且门口暂无人，
+        // 而发信约见者（如柳如烟）正在一墙之隔的同建筑内，直接迎至门前候驾，绝不吃闭门羹
+        try {
+          const destPlace = after.places?.[me2?.location];
+          const isBackdoor = Boolean(destPlace && destPlace.parent && (destPlace.use === 'gate' || /后门|侧门|角门/.test(String(destPlace.name || ''))));
+          if (isBackdoor && actorId === 'husband') {
+            const anyHereNow = Object.values(after.actors || {}).some(
+              (a) => a && !a.dead && a.id !== actorId && isSameLocation(me2.location, a.location),
+            );
+            if (!anyHereNow) {
+              const insideHosts = Object.values(after.actors || {}).filter(
+                (a) => a && !a.dead && a.id !== actorId && !a.humanBound && (a.location === destPlace.parent || a.home === destPlace.parent)
+                  && (a.intimacy?.consummated || (Number(a.relations?.husband?.desire) || 0) >= 45),
+              );
+              insideHosts.sort((a, b) => ((Number(b.relations?.husband?.desire) || 0) - (Number(a.relations?.husband?.desire) || 0)));
+              if (insideHosts[0]) {
+                moveActor(after, insideHosts[0].id, me2.location, 'world', '后门候约迎客');
+                saveState(DATA_DIR, after);
+              }
+            }
+          }
+        } catch { /* 忽略 */ }
         const placeName2 = after.places?.[me2?.location]?.name || me2?.location || '';
         const isHere = (loc) => isSameLocation(me2?.location, loc);
         // 转场提示只列出在场人员真实姓名，严禁拼接异地或过期的 activity 文本，杜绝误导大模型判断

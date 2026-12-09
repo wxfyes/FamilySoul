@@ -74,7 +74,8 @@ export function applyChatActions({ world, viewerId = 'husband', sayText = '' }) 
     console.warn('[Intent] 统一意图失败：', err.message);
   }
 
-  // 暗号赴约：先说对了暗号，人才会来
+  // 暗号赴约：先说对了暗号，人才会来（同时支持历史老暗号与门户敲门唤醒门内亲密屋主）
+  let signalTriggered = false;
   for (const s of world.signals || []) {
     if (!s || s.active === false || !s.signal || !say.includes(String(s.signal))) continue;
     if (s.placeId && me.location !== s.placeId) continue;
@@ -84,9 +85,54 @@ export function applyChatActions({ world, viewerId = 'husband', sayText = '' }) 
     if (mv?.ok) {
       s.active = false;
       s.usedAt = { day, hour: num(world.clock?.hour) };
+      signalTriggered = true;
       notices.push(`（${who.name}听见暗号，从${s.placeName || '后门'}进来了。）`);
     } else {
       notices.push(`（暗号对上了，${who.name}却没能过来。）`);
+    }
+  }
+
+  // 若活跃暗号未命中，但相公在门户/后门处敲出老暗号或叩门叫门（如「三短一长」「我来了」「开门」），
+  // 自动唤醒一墙之隔（parent 建筑内）的亲密屋主或曾发过密信的约见人出来相迎，绝不吃闭门羹
+  if (!signalTriggered) {
+    const curPlace = world.places?.[me.location];
+    const isGatePlace = Boolean(curPlace && (curPlace.use === 'gate' || /后门|大门|侧门|角门/.test(String(curPlace.name || ''))));
+    const isKnockOrOldSig = /(三短一长|敲门|叩门|我来了|开门|在吗|有人吗|出来|暗号)/.test(say)
+      || (world.signals || []).some((s) => s && s.signal && say.includes(String(s.signal)) && (!s.placeId || s.placeId === me.location));
+    if (isGatePlace && isKnockOrOldSig) {
+      const alreadyHere = Object.values(world.actors || {}).some(
+        (a) => a && !a.dead && a.id !== me.id && a.location === me.location,
+      );
+      if (!alreadyHere) {
+        // 1. 优先找历史信号绑定在当前门户的当事人
+        let host = null;
+        const oldSig = [...(world.signals || [])].reverse().find(
+          (s) => s && s.actorId && (!s.placeId || s.placeId === me.location),
+        );
+        if (oldSig && world.actors?.[oldSig.actorId] && !world.actors[oldSig.actorId].dead) {
+          host = world.actors[oldSig.actorId];
+        }
+        // 2. 否则找同一建筑 parent 内（如 goods_shop 里的柳如烟）与相公最亲密的屋主/相好
+        if (!host && curPlace.parent) {
+          const inside = Object.values(world.actors || {}).filter(
+            (a) => a && !a.dead && a.id !== me.id && (a.location === curPlace.parent || a.home === curPlace.parent),
+          );
+          inside.sort((a, b) => {
+            const score = (x) => (x.intimacy?.consummated ? 1000 : 0)
+              + (Number(x.relations?.husband?.desire) || 0) * 5
+              + (Number(x.relations?.husband?.trust) || 0) * 2
+              + (x.gender === 'female' ? 20 : 0);
+            return score(b) - score(a);
+          });
+          host = inside[0] || null;
+        }
+        if (host) {
+          const mv = moveActor(world, host.id, me.location, 'world', '闻声开门相迎');
+          if (mv?.ok) {
+            notices.push(`（门内听见暗号与叩门动静，${host.name}连忙拔开门闩，悄悄闪身出来迎你。）`);
+          }
+        }
+      }
     }
   }
 

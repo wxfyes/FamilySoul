@@ -969,7 +969,7 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
       if (ns && ns.length) {
         saveState(svc.dataDir, wAct);
         svc._turnNotices = (svc._turnNotices || []).concat(ns);
-        contextHintEarly += `\n（【现场已发生既定物理事实】：\n${ns.map((n) => `· ${n}`).join('\n')}\n在场所有人均亲眼所见，必须顺着该事实与动作自然接话回应！）\n`;
+        contextHint += `\n（【现场已发生既定物理事实】：\n${ns.map((n) => `· ${n}`).join('\n')}\n在场所有人均亲眼所见，必须顺着该事实与动作自然接话回应！）\n`;
         console.log(`[Actions] ${ns.length} 条前置动作已落地并注入提示词`);
       }
     } catch (err) {

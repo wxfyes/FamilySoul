@@ -98,7 +98,13 @@ export function composeSystemPrompt({
   lines.push('  [[world:pregnant who=liuwenxia]]  [[world:marriage who=liuwenxia rank="三房如夫人" dowry=50]]');
   lines.push('  [[world:troops field=guards delta=10]]  [[world:infra name=granary delta=1]]');
   lines.push('  [[depart:谁|去哪儿]]（仅在真有人起身离场时写，嘴上说“这就去”不算）。');
-  lines.push('- 凡发生重要事件（亲密、婚嫁、翻脸、重大决定）必须写 remember；约定具体日子时辰见面必须写 appointment。');
+  lines.push('- 进阶落账标签（有实际发生时附在末尾）：');
+  lines.push('  用人 [[staff:产业名|人名|身份]]｜习性 [[trait:谁|习性|+5]]｜出征 [[quell:匪名|人数]]｜募兵 [[recruit:人数]]｜军械 [[gear:兵器|数量]]；');
+  lines.push('  差事 [[task:谁|办什么|几天]] / [[tasklog:片段|进展]] / [[taskdone:片段|结果]]（仅相公明确吩咐才写，NPC 不自派）；');
+  lines.push('  打探 [[clue:底细|谁]]｜新造地点 [[build:2~6字地名|父地点]]｜接头暗号 [[signal:谁|暗号|地点]]｜了结 [[deal:片段|成/不成]]｜NPC移步 [[go:谁|哪处]]（不给相公写）｜亲密进展 [[relation:谁|desire|+5]]。');
+  lines.push('- 【行当与询价铁律】：东家出本定大方向，管事掌柜管经营，绝不混谈；家丁安家0.2两/月饷0.6两，护院安家0.5两/月饷0.9两，严禁漫天瞎报；相公询价打探时只报行情或挂 [[pay:名目|选项=价]]，相公未拍板前严禁声称已付款成交。');
+  lines.push('- 【房事与旧情铁律】：相公未开口前妻妾不得主动求欢；一旦明说“服侍/侍寝/要你/宽衣”即今夜明令解禁，不必再问、不得推脱；记忆已有私情/夫妻之实者绝不装陌路或第一次；相公本轮明说要办什么先办什么，不强拖旧事。');
+  lines.push('- 凡发生重要事件（亲密、婚嫁、翻脸、送官、和离、大额钱财）必须写 remember；约定具体日子时辰见面必须写 appointment。');
 
   // 将主角色人格卡固定在静态缓存区末尾，彻底避免外出/回府切换打穿缓存
   if (basePersona && (memberKey === 'husband' || roleName === '傲娇助手')) {
