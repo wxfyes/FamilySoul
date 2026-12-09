@@ -25,7 +25,7 @@ import { buildMemberCard } from '../world/member-card.js';
 import { placeFacts } from '../world/state.js';
 import { arcStepPrompt } from '../world/arcs.js';
 import { normalizeMemberReply } from '../world/member-reply.js';
-import { resolveTurnTarget, rememberPartner } from '../world/turn-target.js';
+import { resolveTurnTarget, rememberPartner, actorSeniority } from '../world/turn-target.js';
 import { describeBonds } from '../world/bonds.js';
 import { rumorsKnownBy } from '../world/rumors.js';
 import { recordHumanLine, memberKeyOfActor } from '../world/co-presence.js';
