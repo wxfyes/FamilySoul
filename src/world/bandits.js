@@ -299,10 +299,26 @@ export function quellBandits(world, banditId, troops, fromCity) {
   const armyMan = armyHere > 0 ? Math.max(baseMan, factionStrength(world, f) / Math.max(1, armyHere)) : 0;
   const power = fromArmy * armyMan + fromRetainer * baseMan * 0.7 + fromGuard * baseMan * 0.45;
   const foe = num(b.strength) * (b.tier >= 3 ? 1.25 : b.tier === 2 ? 1.1 : 1);
+  const ratio = power / Math.max(1, foe);
   const win = power * (0.9 + Math.random() * 0.35) > foe;
 
-  // 伤亡：先扣营兵，再扣护院，最后家丁
-  const loss = Math.round(send * (win ? 0.03 + Math.random() * 0.06 : 0.2 + Math.random() * 0.12));
+  // 伤亡回归现实兵法（以敌军战力 foe 与敌我优势比 ratio 结算，优势越大折损越少，杜绝兵多反死更多的荒唐倒挂）
+  let loss;
+  if (win) {
+    let foeLossRate;
+    if (ratio >= 6) {
+      foeLossRate = 0.005 + Math.random() * 0.013; // 6倍+ 压倒碾压：匪众溃散，极轻损
+    } else if (ratio >= 3) {
+      foeLossRate = 0.015 + Math.random() * 0.02;  // 3~6倍 优势围歼：轻损
+    } else if (ratio >= 1.8) {
+      foeLossRate = 0.04 + Math.random() * 0.04;   // 1.8~3倍 稳健平推：中轻损
+    } else {
+      foeLossRate = 0.09 + Math.random() * 0.07;   // <1.8倍 势均力敌苦战：较重折损
+    }
+    loss = Math.min(send, Math.round(foe * foeLossRate));
+  } else {
+    loss = Math.min(send, Math.max(1, Math.round(send * (0.18 + Math.random() * 0.10))));
+  }
   let cut = loss;
   const cutArmy = Math.min(cut, fromArmy); cut -= cutArmy;
   const cutRetainer = Math.min(cut, fromRetainer); cut -= cutRetainer;

@@ -295,6 +295,8 @@ class _ArmySheetState extends State<ArmySheet> {
   Future<void> _quell(dynamic b) async {
     final name = '${b['name'] ?? ''}';
     final id = '${b['id'] ?? ''}';
+    final enemyStr = (b['strength'] as num?)?.toInt() ?? 20;
+    final tier = (b['tier'] as num?)?.toInt() ?? 1;
     final maxTroops = _quellReady;
     if (maxTroops <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -304,50 +306,149 @@ class _ArmySheetState extends State<ArmySheet> {
       return;
     }
 
-    final candidatePresets = <int>[];
-    for (final n in [10, 20, 50, 100]) {
-      if (n < maxTroops) candidatePresets.add(n);
+    // 按匪寇兵力与阶位估算等效敌力与推荐稳胜兵力（向上取整十）
+    final foePower = (enemyStr * (tier >= 3 ? 1.25 : (tier == 2 ? 1.1 : 1.0))).ceil();
+    int roundStep(int v) {
+      if (v <= 20) return v.clamp(1, maxTroops);
+      final step = v >= 500 ? 50 : 10;
+      return (((v + step - 1) ~/ step) * step).clamp(1, maxTroops);
     }
-    if (!candidatePresets.contains(maxTroops)) {
-      candidatePresets.add(maxTroops);
-    }
+
+    final recSteady = roundStep((foePower * 2.2).ceil()); // 稳操胜券推荐兵力
+    final recCrush = roundStep((foePower * 4.0).ceil());  // 压倒碾压低损兵力
+    final rawSet = <int>{
+      roundStep((foePower * 1.2).ceil()),
+      recSteady,
+      recCrush,
+      if (maxTroops > recCrush * 2) roundStep((maxTroops * 0.5).round()),
+      maxTroops,
+    };
+    final candidatePresets = rawSet.where((n) => n >= 1 && n <= maxTroops).toList()..sort();
     if (candidatePresets.isEmpty) {
       candidatePresets.add(maxTroops);
     }
 
-    int troops = candidatePresets.firstWhere((n) => n <= 20, orElse: () => candidatePresets.first);
+    int troops = recSteady.clamp(1, maxTroops);
+    final adjustStep = maxTroops >= 500 ? 50 : (maxTroops >= 100 ? 10 : 5);
 
     final ok = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setSt) {
+        final estRatio = troops / (foePower > 0 ? foePower : 1);
+        final String forecastLabel;
+        final Color forecastColor;
+        if (estRatio >= 3.5) {
+          forecastLabel = '压倒碾压 · 极轻折损';
+          forecastColor = const Color(0xFF34D399);
+        } else if (estRatio >= 1.8) {
+          forecastLabel = '稳操胜券 · 低折损';
+          forecastColor = const Color(0xFF60A5FA);
+        } else if (estRatio >= 1.05) {
+          forecastLabel = '势均力敌 · 苦战有损';
+          forecastColor = const Color(0xFFFBBF24);
+        } else {
+          forecastLabel = '兵力偏弱 · 极易受挫';
+          forecastColor = const Color(0xFFF87171);
+        }
+
         return Container(
           decoration: const BoxDecoration(color: Color(0xFF12131A), borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 26),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('点兵剿匪 · $name', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 6),
-            Text('据探报：匪寇兵力 ${b['strength'] ?? 0}，${b['tier'] ?? 1} 阶 · 府中可用战力 $maxTroops 人',
-                style: const TextStyle(color: Colors.white38, fontSize: 12)),
-            const SizedBox(height: 16),
-            Wrap(spacing: 10, runSpacing: 8, children: [
+            Text('据探报：匪寇兵力 $enemyStr，$tier 阶 · 府中可用战力 $maxTroops 人',
+                style: const TextStyle(color: Colors.white54, fontSize: 12)),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A1B25),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white10),
+              ),
+              child: Column(children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('本次出兵：$troops 人', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: forecastColor.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: forecastColor.withValues(alpha: 0.45)),
+                      ),
+                      child: Text(forecastLabel, style: TextStyle(color: forecastColor, fontSize: 11, fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+                if (maxTroops > 1) ...[
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    InkWell(
+                      onTap: () => setSt(() => troops = (troops - adjustStep).clamp(1, maxTroops)),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(8)),
+                        child: Text('-$adjustStep', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      ),
+                    ),
+                    Expanded(
+                      child: SliderTheme(
+                        data: SliderTheme.of(ctx).copyWith(
+                          activeTrackColor: const Color(0xFF8B5CF6),
+                          inactiveTrackColor: Colors.white12,
+                          thumbColor: const Color(0xFFA78BFA),
+                          overlayColor: const Color(0xFF8B5CF6).withValues(alpha: 0.2),
+                        ),
+                        child: Slider(
+                          value: troops.toDouble().clamp(1, maxTroops.toDouble()),
+                          min: 1,
+                          max: maxTroops.toDouble(),
+                          onChanged: (v) => setSt(() => troops = v.round().clamp(1, maxTroops)),
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => setSt(() => troops = (troops + adjustStep).clamp(1, maxTroops)),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(8)),
+                        child: Text('+$adjustStep', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      ),
+                    ),
+                  ]),
+                ],
+              ]),
+            ),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
               for (final n in candidatePresets)
                 InkWell(
                   onTap: () => setSt(() => troops = n),
                   borderRadius: BorderRadius.circular(999),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
-                      color: troops == n ? const Color(0xFF8B5CF6).withValues(alpha: 0.22) : const Color(0xFF1A1B25),
+                      color: troops == n ? const Color(0xFF8B5CF6).withValues(alpha: 0.24) : const Color(0xFF1A1B25),
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(color: troops == n ? const Color(0xFF8B5CF6) : Colors.white10),
                     ),
-                    child: Text(n == maxTroops ? '全军出击 ($n人)' : '$n 人',
-                        style: TextStyle(color: troops == n ? Colors.white : Colors.white70, fontSize: 13)),
+                    child: Text(
+                      n == maxTroops
+                          ? '全军 ($n人)'
+                          : (n == recSteady ? '$n人 · 推荐' : (n == recCrush ? '$n人 · 碾压' : '$n 人')),
+                      style: TextStyle(color: troops == n ? Colors.white : Colors.white70, fontSize: 12.5),
+                    ),
                   ),
                 ),
             ]),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             InkWell(
               onTap: () => Navigator.pop(ctx, true),
               borderRadius: BorderRadius.circular(999),
