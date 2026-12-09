@@ -281,8 +281,13 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
         const nm = a.name || a.id;
         seenNames.add(nm);
         const where = world.places?.[a.location]?.name || '';
+        const roomId = [a.residence?.placeId, a.assignedRoom, a.quarters, a.home].find((pid) => pid && world.places?.[pid]);
+        const roomFull = roomId ? String(world.places[roomId]?.name || '') : '';
+        const roomShort = roomFull ? roomFull.split('·').slice(-1)[0] : '';
         const roleTag = nm.includes('芸娘') ? '二房侧室' : (a.role || '家眷');
-        familyItems.push(`${nm}（${roleTag}${where ? `，在${where}` : ''}）`);
+        const roomHint = roomShort ? `，居${roomShort}` : '';
+        const locHint = where && where !== roomFull ? `，此刻在${where}` : (where && !roomShort ? `，在${where}` : '');
+        familyItems.push(`${nm}（${roleTag}${roomHint}${locHint}）`);
       }
       // 补齐婚姻账本中未在 household 里的明媒妻妾（如默认二房侧室林芸娘等）
       const mList = Array.isArray(world.marriages) ? world.marriages : [];

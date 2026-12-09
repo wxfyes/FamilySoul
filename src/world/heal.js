@@ -1329,12 +1329,42 @@ export function healWorld(world) {
     }
 
     const cui = world.actors?.xiaocui;
-    if (cui && (cui.home === 'street' || !cui.home || cui.home === 'backyard')) {
-      const servantRoom = world.places?.wang_mansion__servant ? 'wang_mansion__servant' : 'wang_mansion';
+    if (cui && (!cui.home || !world.places?.[cui.home] || cui.home === 'street' || cui.home === 'backyard')) {
+      const servantRoom = world.places?.wang_mansion__servant ? 'wang_mansion__servant' : (world.places?.husband_room ? 'husband_room' : 'wang_mansion');
       cui.home = servantRoom;
       if (cui.location === 'street') cui.location = servantRoom;
       cui.quarters = servantRoom;
-      fixes.push('贴身丫鬟小翠归位：安置于提督王府后罩房，不再流寓街头');
+      fixes.push('贴身丫鬟小翠归位：居所登记校准为提督王府后罩房/正房，不再流寓街头');
+    }
+
+    // 统一校准全府已入籍妻妾的 home 与 residence 指针（只校正归属登记，绝不打断当前陪聊位置）
+    const wanerH = world.actors?.waner;
+    if (wanerH && (!wanerH.home || !world.places?.[wanerH.home] || wanerH.home === 'street')) {
+      wanerH.home = world.places?.husband_room ? 'husband_room' : wanerH.location;
+      wanerH.quarters = wanerH.home;
+      wanerH.residence = { type: 'own', placeId: wanerH.home };
+    }
+    if (caier && (!caier.home || !world.places?.[caier.home])) {
+      const mainR = world.places?.wang_mansion__main_room ? 'wang_mansion__main_room' : 'husband_room';
+      caier.home = mainR;
+      caier.quarters = mainR;
+      caier.residence = { type: 'own', placeId: mainR };
+    }
+    const jing = world.actors?.zhanjing;
+    if (jing && jing.household) {
+      const validWest = world.places?.wang_mansion_west ? 'wang_mansion_west' : (world.places?.husband_room ? 'husband_room' : null);
+      if (validWest && (!jing.home || !world.places?.[jing.home] || !String(world.places[jing.home]?.name || '').includes('王府'))) {
+        jing.home = validWest;
+        jing.quarters = validWest;
+        jing.residence = { type: 'own', placeId: validWest };
+      }
+    }
+    for (const a of Object.values(world.actors || {})) {
+      if (!a || !a.household || a.id === 'husband') continue;
+      if (!a.home || !world.places?.[a.home]) {
+        const candidate = [a.residence?.placeId, a.assignedRoom, a.quarters, 'husband_room'].find((pid) => pid && world.places?.[pid]);
+        if (candidate) a.home = candidate;
+      }
     }
   } catch (err) {
     console.warn('[Heal] 内眷居所正规化自愈异常：', err.message);

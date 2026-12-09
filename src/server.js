@@ -954,21 +954,47 @@ const server = http.createServer(async (req, res) => {
               }
             }
             if (parentKey) {
+              const isWangMansion = parentKey === 'husband_room' || parentKey === 'wang_mansion' || /提督王府|王宅/.test(String(x.name || ''));
               for (const [subId, subPl] of Object.entries(world.places || {})) {
-                if (subPl && subPl.parent && (subPl.parent === parentKey || (p?.id && subPl.parent === p.id))) {
+                if (!subPl) continue;
+                const matchParent = subPl.parent && (
+                  subPl.parent === parentKey
+                  || (p?.id && subPl.parent === p.id)
+                  || (isWangMansion && (subPl.parent === 'wang_mansion' || subPl.parent === 'husband_room'))
+                );
+                const matchWangRoom = isWangMansion && /^(?:wang_mansion__|wang_mansion_)/.test(subId);
+                if (matchParent || matchWangRoom) {
                   const sName = String(subPl.name || '').split('·').slice(-1)[0];
-                  if (!subRooms.some((r) => r.id === subId || r.name === sName)) {
+                  if (sName && !subRooms.some((r) => r.id === subId || r.name === sName)) {
                     subRooms.push({ id: subId, name: sName });
                   }
                 }
               }
+              if (isWangMansion && world.places?.husband_room && !subRooms.some((r) => r.id === 'husband_room')) {
+                subRooms.unshift({ id: 'husband_room', name: '正房' });
+              }
             }
+            // 为每间王府/产业厢房自动标出常住内眷（如：正房暖阁（杨采儿）、西厢房（林芸娘）、东跨院（崔婉宁））
+            const roomResidents = {};
+            for (const a of Object.values(world.actors || {})) {
+              if (!a || a.dead || a.id === 'husband' || !a.household || !a.name) continue;
+              const rid = [a.residence?.placeId, a.assignedRoom, a.quarters, a.home].find((k) => k && world.places?.[k]);
+              if (!rid) continue;
+              roomResidents[rid] = roomResidents[rid] || [];
+              if (!roomResidents[rid].includes(a.name)) roomResidents[rid].push(a.name);
+            }
+            const labeledRooms = subRooms.map((r) => {
+              const owners = roomResidents[r.id];
+              return owners && owners.length
+                ? { ...r, name: `${r.name}（${owners.slice(0, 2).join('·')}）`, residents: owners }
+                : r;
+            });
             return {
               id: x.id,
               name: x.name,
               income: x.incomePerDay || 0,
               placeId: pid,
-              rooms: subRooms,
+              rooms: labeledRooms,
             };
           });
         const occupied = {};
@@ -2243,6 +2269,24 @@ const server = http.createServer(async (req, res) => {
                 moveActor(after, insideHosts[0].id, me2.location, 'world', '暗号后门候约迎客');
                 saveState(DATA_DIR, after);
               }
+            }
+          }
+        } catch { /* 忽略 */ }
+        // 闺房领路同行：若相公刚与某位夫人在同处交谈（如议事厅），随即点击进入她的闺房，
+        // 该夫人自动随相公一同领路步入闺房，绝不把人落在原处造成尴尬空房
+        try {
+          if (actorId === 'husband' && prevLocation && me2?.location && prevLocation !== me2.location) {
+            const roomHosts = Object.values(after.actors || {}).filter((a) => {
+              if (!a || a.dead || a.id === actorId || !a.household) return false;
+              const rids = [a.residence?.placeId, a.assignedRoom, a.quarters, a.home].filter(Boolean);
+              return rids.includes(me2.location) && isSameLocation(prevLocation, a.location);
+            });
+            if (roomHosts.length > 0) {
+              for (const h of roomHosts) {
+                delete h.awayUntil;
+                moveActor(after, h.id, me2.location, 'world', '随行领路回房');
+              }
+              saveState(DATA_DIR, after);
             }
           }
         } catch { /* 忽略 */ }
