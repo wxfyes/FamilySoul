@@ -106,8 +106,8 @@ export function ensureCourtSystem(world) {
       city: '京城',
       location: 'capital_street',
       home: 'capital_street',
-      faction: 'court',
-      desc: '掌天下钱粮国库，为人精打细算、圆滑稳重，常在早朝哭诉国库亏空，对相公富可敌国的财资既羡且畏。',
+      faction: 'chancellor',
+      desc: '掌天下钱粮国库，实为首辅崔元礼门生党羽，暗中克扣江南水师军饷，常在早朝哭诉国库亏空。',
       relations: { husband: { trust: 65, fear: 30, desire: 0, favor: 65, loyalty: 50 } },
     },
     {
@@ -162,10 +162,79 @@ export function ensureCourtSystem(world) {
       world.actors[minister.id] = { ...minister };
     } else {
       const cur = world.actors[minister.id];
-      cur.faction = cur.faction || minister.faction;
+      // 户部尚书卢承业与核心预设重臣按权威阵营表校正（若旧存档错写成 neutral/空或把卢承业错标为 court）
+      if (!cur.faction || (minister.id === 'luchengye' && cur.faction === 'court')) {
+        cur.faction = minister.faction;
+      }
       if (!cur.location) cur.location = minister.location;
       cur.role = minister.role;
     }
+  }
+
+  // 1.5 统一补全其余在任中枢/军门重臣的派系阵营与清洗旧存档“姓+官职”占位假名
+  const PLACEHOLDER_OFFICIAL_NAMES = {
+    sub_chancellor: '罗廷玉',
+    rites: '何景明',
+    justice: '孙维祯',
+    works: '高世谦',
+    guard_commander: '林镇岳',
+    zongbing: '何定远',
+    fuzongbing: '郑克威',
+    canjiang: '郭承武',
+    dusi: '高明义',
+    shoubei: '高永安',
+    tuanlian: '胡振山',
+  };
+  const OFFICE_DEFAULT_FACTION = {
+    chancellor: 'chancellor',
+    sub_chancellor: 'chancellor',
+    personnel: 'chancellor',
+    revenue: 'chancellor',
+    justice: 'chancellor',
+    emperor: 'court',
+    governor: 'court',
+    guard_commander: 'court',
+    works: 'court',
+    revenue_deputy: 'court',
+    rites: 'censor',
+    censor_chief: 'censor',
+    tiduzongbing: 'husband',
+    taizitaibao: 'husband',
+    war: 'husband',
+    capital_commander: 'husband',
+    zongbing: 'husband',
+    fuzongbing: 'husband',
+    canjiang: 'husband',
+    dusi: 'husband',
+    shoubei: 'husband',
+    tuanlian: 'husband',
+  };
+  const BAD_OFFICE_NAME_RE = /^[\u4e00-\u9fa5](?:临江|江淮|江北|镇守|内阁|礼部|刑部|工部|殿前|户部|吏部|兵部)$/;
+  for (const [oKey, off] of Object.entries(world.court.offices || {})) {
+    if (!off || !off.holder) continue;
+    const holder = world.actors?.[off.holder];
+    if (!holder) continue;
+    // 清洗旧存档中“罗内阁/何礼部/孙刑部/高工部/林殿前/胡临江”类官职拼凑假名
+    if (BAD_OFFICE_NAME_RE.test(String(holder.name || '')) && PLACEHOLDER_OFFICIAL_NAMES[oKey]) {
+      holder.name = PLACEHOLDER_OFFICIAL_NAMES[oKey];
+      off.holderName = holder.name;
+    }
+    // 补全在任官员缺失的派系归属
+    const defFac = OFFICE_DEFAULT_FACTION[oKey];
+    if (defFac && !holder.faction) {
+      holder.faction = defFac;
+    }
+    if (holder.faction) {
+      off.faction = holder.faction;
+    }
+  }
+  // 岳父杨慎之（已升户部右侍郎）：忠于天子归帝党，同时翁婿同心
+  if (world.actors?.yangshenzhi && !world.actors.yangshenzhi.faction) {
+    world.actors.yangshenzhi.faction = 'court';
+  }
+  // 江南巡抚郑怀安：忠于朝廷帝党
+  if (world.actors?.zhenghuaian && !world.actors.zhenghuaian.faction) {
+    world.actors.zhenghuaian.faction = 'court';
   }
 
   // 2. 映射官缺与在任者
