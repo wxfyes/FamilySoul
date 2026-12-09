@@ -2080,6 +2080,13 @@ const server = http.createServer(async (req, res) => {
         let target = String(body.place || '').trim();
         if (!target) return sendJson(res, 400, { ok: false, error: '没说要哪儿' });
         const world = loadState(DATA_DIR);
+        // 兼容客户端房间药丸附带的住户标注（如「临江·提督王府·正房暖阁（杨采儿）」）：若带括号未直接命中地点，剥离末尾括号还原真实房名
+        if (!world.places?.[target] && !Object.values(world.places || {}).some((pl) => pl && pl.name === target)) {
+          const stripped = target.replace(/[（(][^）)]+[）)]\s*$/, '').trim();
+          if (stripped && (world.places?.[stripped] || Object.values(world.places || {}).some((pl) => pl && pl.name === stripped))) {
+            target = stripped;
+          }
+        }
         const member = resolveMember(req, url);
         // 没令牌就是外人：绝不允许"空令牌默认当相公"（否则任何人都能把王甯挪走）
         if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效：请先登录' });
