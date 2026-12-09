@@ -2157,19 +2157,25 @@ const server = http.createServer(async (req, res) => {
         // 而发信约见者（如柳如烟）正在一墙之隔的同建筑内，直接迎至门前候驾，绝不吃闭门羹
         try {
           const destPlace = after.places?.[me2?.location];
-          const isBackdoor = Boolean(destPlace && destPlace.parent && (destPlace.use === 'gate' || /后门|侧门|角门/.test(String(destPlace.name || ''))));
+          let destParentId = destPlace?.parent || '';
+          if (!destParentId && String(destPlace?.name || '').includes('·')) {
+            const baseName = String(destPlace.name).split('·')[0].trim();
+            const pEntry = Object.entries(after.places || {}).find(([, pl]) => pl && String(pl.name || '') === baseName);
+            if (pEntry) destParentId = pEntry[0];
+          }
+          const isBackdoor = Boolean(destPlace && destParentId && (destPlace.use === 'gate' || /后门|侧门|角门/.test(String(destPlace.name || ''))));
           if (isBackdoor && actorId === 'husband') {
             const anyHereNow = Object.values(after.actors || {}).some(
               (a) => a && !a.dead && a.id !== actorId && isSameLocation(me2.location, a.location),
             );
             if (!anyHereNow) {
               const insideHosts = Object.values(after.actors || {}).filter(
-                (a) => a && !a.dead && a.id !== actorId && !a.humanBound && (a.location === destPlace.parent || a.home === destPlace.parent)
+                (a) => a && !a.dead && a.id !== actorId && (a.location === destParentId || a.home === destParentId)
                   && (a.intimacy?.consummated || (Number(a.relations?.husband?.desire) || 0) >= 45),
               );
               insideHosts.sort((a, b) => ((Number(b.relations?.husband?.desire) || 0) - (Number(a.relations?.husband?.desire) || 0)));
               if (insideHosts[0]) {
-                moveActor(after, insideHosts[0].id, me2.location, 'world', '后门候约迎客');
+                moveActor(after, insideHosts[0].id, me2.location, 'world', '暗号后门候约迎客');
                 saveState(DATA_DIR, after);
               }
             }

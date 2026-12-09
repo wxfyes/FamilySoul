@@ -112,10 +112,16 @@ export function applyChatActions({ world, viewerId = 'husband', sayText = '' }) 
         if (oldSig && world.actors?.[oldSig.actorId] && !world.actors[oldSig.actorId].dead) {
           host = world.actors[oldSig.actorId];
         }
-        // 2. 否则找同一建筑 parent 内（如 goods_shop 里的柳如烟）与相公最亲密的屋主/相好
-        if (!host && curPlace.parent) {
+        // 2. 否则找同一建筑 parent 内（或按地点名前缀如「翟家货栈·后门」→「翟家货栈」反查父建筑）与相公最亲密的屋主/相好
+        let parentId = curPlace.parent || '';
+        if (!parentId && String(curPlace.name || '').includes('·')) {
+          const baseName = String(curPlace.name).split('·')[0].trim();
+          const pEntry = Object.entries(world.places || {}).find(([, pl]) => pl && String(pl.name || '') === baseName);
+          if (pEntry) parentId = pEntry[0];
+        }
+        if (!host && parentId) {
           const inside = Object.values(world.actors || {}).filter(
-            (a) => a && !a.dead && a.id !== me.id && (a.location === curPlace.parent || a.home === curPlace.parent),
+            (a) => a && !a.dead && a.id !== me.id && (a.location === parentId || a.home === parentId),
           );
           inside.sort((a, b) => {
             const score = (x) => (x.intimacy?.consummated ? 1000 : 0)
@@ -127,7 +133,7 @@ export function applyChatActions({ world, viewerId = 'husband', sayText = '' }) 
           host = inside[0] || null;
         }
         if (host) {
-          const mv = moveActor(world, host.id, me.location, 'world', '闻声开门相迎');
+          const mv = moveActor(world, host.id, me.location, 'world', '暗号闻声开门相迎');
           if (mv?.ok) {
             notices.push(`（门内听见暗号与叩门动静，${host.name}连忙拔开门闩，悄悄闪身出来迎你。）`);
           }

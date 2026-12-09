@@ -117,8 +117,8 @@ export function moveActor(world, actorId, placeId, reason = 'world', note = '') 
   if (isHumanBound(world, actorId) && reason !== 'ui') {
     const offline = !isHumanOnline(actorId);
     const selfAllowed = selfMove && offline;
-    // 真人离线时：允许相公召见、叫到跟前、神识代演、随行同行入住；在线或未经许可跨场所一律拒绝
-    const proxyMove = offline && /随行|领路|同行|跟随|暗号|相公召见|神识代演|叫到跟前|同行入住|开房入住/.test(String(note || ''));
+    // 真人离线时：允许相公召见、叫到跟前、神识代演、随行同行入住、暗号开门迎客；在线或未经许可跨场所一律拒绝
+    const proxyMove = offline && /随行|领路|同行|跟随|暗号|开门|迎客|候约|相公召见|神识代演|叫到跟前|同行入住|开房入住/.test(String(note || ''));
     if (!selfAllowed && !proxyMove) return { ok: false, error: '真人角色不接受世界移动（在线只能本人动；离线可由相公召见代演或回家）' };
   }
 
