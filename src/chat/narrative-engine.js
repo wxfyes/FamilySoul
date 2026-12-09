@@ -18,7 +18,10 @@ import { ensureProjectProperty } from '../world/projects.js';
 import { findSameDayDuplicateSpend } from '../world/ledger.js';
 import { grantHusbandOffice } from '../world/items.js';
 import { syncAutoChronicle } from '../world/auto-chronicle.js';
-import { arrestActorToPrison, interrogatePrisoner, executePrisoner, presentEvidenceToEmperor } from '../world/justice.js';
+import {
+  arrestActorToPrison, interrogatePrisoner, confiscateEstate, sentencePrisoner,
+  executePrisoner, proclaimCrimeNotice, promoteYangShenzhi, presentEvidenceToEmperor,
+} from '../world/justice.js';
 import {
   parseSummonTarget, pickSummonActor,
   parseDismissIntent, isMassDismiss, homeRoomForName,
@@ -1369,24 +1372,26 @@ export function executeNarrativeTags({
         console.log('[Court] 天子下旨封相公为太子太保，圣旨与印信已入囊！');
       }
 
-      // 9.5.2 抓人下诏狱指令
-      const isArrestCmd = /(?:把|将)?\s*([\u4e00-\u9fa5]{2,6}?)\s*(?:拿下|抓起来|打入天牢|押入诏狱|革职查办|捉拿|拿办|下狱)/.exec(sayText);
-      const isDirectArrestTarget = /(?:卢承业|随科|宋延年|崔元礼党羽|吏部尚书|户部尚书|吏部侍郎|户部侍郎)/.test(sayText)
-        && /(?:拿下|抓|办|弄|办了|打入天牢|押入天牢|拿他开刀|绝不放过)/.test(sayText);
+      // 9.5.2 抓人下诏狱指令（支持带罪名、无证强拿、皇帝点名三骨干及任意目标）
+      const chargeMatch = /(?:按|安|以|定|给(?:他|她)?安个?)\s*[「“"']?([^「」“”"',，。！？\s]{2,18})[」”"']?\s*(?:的)?罪/.exec(sayText);
+      const customCharge = chargeMatch ? chargeMatch[1] : '';
+      const isArrestCmd = /(?:把|将)?\s*([\u4e00-\u9fa5]{2,8}?)\s*(?:秘密拿下|拿下|抓起来|抓了|打入天牢|押入诏狱|革职查办|捉拿|拿办|下狱|锁拿)/.exec(sayText);
+      const isDirectArrestTarget = /(?:钱守仁|钱郎中|管粮郎中|周承宗|盐运司|运副|马振邦|京营参将|卢承业|随科|裴敬之|宋延年|崔元礼|吏部尚书|户部尚书|吏部侍郎|户部侍郎)/.test(sayText)
+        && /(?:拿下|抓|办|锁拿|打入天牢|押入天牢|拿他开刀|绝不放过|收监)/.test(sayText);
       if (isArrestCmd || isDirectArrestTarget) {
         const targetQ = isArrestCmd ? isArrestCmd[1] : sayText;
-        const resA = arrestActorToPrison(wJ, targetQ, { by: 'husband' });
+        const resA = arrestActorToPrison(wJ, targetQ, { charge: customCharge, by: 'husband' });
         if (resA.ok) {
           saveState(dataDir, wJ);
           reply = `${resA.text}\n\n` + reply;
-          console.log(`[Justice] 抓拿官员下天牢：${resA.actor.name}`);
+          console.log(`[Justice] 抓拿官员下天牢：${resA.actor.name}（罪名：${resA.charge}）`);
         }
       }
 
       // 9.5.3 天牢提审与证据入囊
-      const isInterrogateCmd = /(?:提审|审问|审讯|拷问|严刑拷打|逼供|交代|招供|查办|口供|亏空|沈家旧案|账本在哪)/.test(sayText);
+      const isInterrogateCmd = /(?:提审|审问|审讯|拷问|严刑拷打|逼供|交代|招供|口供|亏空|沈家旧案|账本在哪)/.test(sayText);
       const isAtPrison = husJ?.location === 'capital_prison';
-      if (isInterrogateCmd && (isAtPrison || /(?:提审|审问|审讯|拷问)\s*[\u4e00-\u9fa5]{2,6}/.test(sayText))) {
+      if (isInterrogateCmd && (isAtPrison || /(?:提审|审问|审讯|拷问|逼供)\s*[\u4e00-\u9fa5]{2,8}/.test(sayText))) {
         const resI = interrogatePrisoner(wJ, sayText, { by: 'husband' });
         if (resI.ok) {
           saveState(dataDir, wJ);
@@ -1395,18 +1400,55 @@ export function executeNarrativeTags({
         }
       }
 
-      // 9.5.4 天牢处决斩立决
-      const isExecuteCmd = /(?:斩立决|推出去斩了|就地正法|赐死|斩首示众|处决)/.test(sayText);
-      if (isExecuteCmd && (isAtPrison || /(?:斩了|处死|赐死)\s*[\u4e00-\u9fa5]{2,6}/.test(sayText))) {
-        const resE = executePrisoner(wJ, sayText, { by: 'husband' });
-        if (resE.ok) {
+      // 9.5.4 锦衣卫抄家没产（七成充国库、三成充太保军饷）
+      const isConfiscateCmd = /(?:抄家|查封府邸|没收家产|抄了.{0,6}家|满门抄没|抄没家产)/.test(sayText);
+      if (isConfiscateCmd) {
+        const resC = confiscateEstate(wJ, sayText, { charge: customCharge, by: 'husband' });
+        if (resC.ok) {
           saveState(dataDir, wJ);
-          reply = `${resE.text}\n\n` + reply;
-          console.log(`[Justice] 处决奸佞犯人：${resE.actor.name}`);
+          reply = `${resC.text}\n\n` + reply;
+          console.log(`[Justice] 锦衣卫抄家成功：${resC.actor.name} 共 ${resC.totalSilver} 两`);
         }
       }
 
-      // 9.5.5 御前呈递铁证平反
+      // 9.5.5 审判与量刑（斩立决 / 流放三千里 / 终身监禁 / 革职削籍，支持无证强判）
+      const isExecuteCmd = /(?:斩立决|推出去斩了|就地正法|赐死|斩首示众|处决|砍了|杀了他)/.test(sayText);
+      const isExileCmd = /(?:流放|发配|充军|发往宁古塔|发配边疆)/.test(sayText);
+      const isImprisonCmd = /(?:终身监禁|永远关|关一辈子|打入死牢|永不放出)/.test(sayText);
+      const isDismissCmd = /(?:革职削籍|削籍为民|贬为庶民|永不叙用)/.test(sayText);
+      if (isExecuteCmd || isExileCmd || isImprisonCmd || isDismissCmd) {
+        const penalty = isExecuteCmd ? 'execute' : (isExileCmd ? 'exile' : (isImprisonCmd ? 'imprison' : 'dismiss'));
+        const resS = sentencePrisoner(wJ, sayText, { penalty, charge: customCharge, by: 'husband' });
+        if (resS.ok) {
+          saveState(dataDir, wJ);
+          reply = `${resS.text}\n\n` + reply;
+          console.log(`[Justice] 宣判【${resS.penaltyLabel}】：${resS.actor.name}（罪名：${resS.charge}）`);
+        }
+      }
+
+      // 9.5.6 明发上谕·发布罪行公告公示天下
+      if (/(?:发布罪行公告|公示天下|张榜天下|张榜公示|明发上谕|昭告天下罪状)/.test(sayText)) {
+        const resPro = proclaimCrimeNotice(wJ, { by: 'husband' });
+        if (resPro.ok) {
+          saveState(dataDir, wJ);
+          reply = `${resPro.text}\n\n` + reply;
+          console.log(`[Justice] 明发上谕公示天下：涉及 ${resPro.count} 名贪官`);
+        }
+      }
+
+      // 9.5.7 天子早朝升老丈人杨慎之为户部右侍郎
+      if (/(?:杨慎之|老丈人|岳父)/.test(sayText) && /(?:户部右侍郎|升官|发旨|圣旨)/.test(sayText) && /(?:发旨|圣旨|下旨|早朝|升|擢)/.test(sayText + reply)) {
+        if (!wJ.flags?.yangPromotedRevenueDeputy) {
+          const resY = promoteYangShenzhi(wJ);
+          if (resY.ok) {
+            saveState(dataDir, wJ);
+            reply = `${resY.text}\n\n` + reply;
+            console.log('[Court] 已落实圣旨擢升杨慎之为户部右侍郎');
+          }
+        }
+      }
+
+      // 9.5.8 御前呈递铁证平反
       const isPresentCmd = husJ?.location === 'palace_qianqing'
         && /(?:呈递|呈上|递给皇上|证据|随科供状|私账|底册|请皇上御览|皇上请看)/.test(sayText);
       if (isPresentCmd) {

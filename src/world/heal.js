@@ -10,6 +10,7 @@ import { ensureActiveBanditWaves } from './bandits.js';
 import { isSameSpendSubject } from './ledger.js';
 import { marryYangCaier } from './marriage.js';
 import { syncAutoChronicle } from './auto-chronicle.js';
+import { ensureCorruptOfficials } from './justice.js';
 /**
  * 世界自愈 —— 不靠人管，账本坏了它自己修
  *
@@ -1709,8 +1710,9 @@ export function healDuplicateActors(world) {
       hus.role = '太子太保兼江南水陆提督总兵官·临江王氏家主';
     }
 
-    // 确保官凭印信入囊
+    // 确保官凭印信与皇帝点名清党涉案官员入库
     ensureOfficialCredentials(world);
+    ensureCorruptOfficials(world);
     syncAutoChronicle(world);
     fixes.push('太子太保官凭印信自愈：天子朱批圣旨与紫金鱼袋金印已入随身行囊，大事记已同步');
 

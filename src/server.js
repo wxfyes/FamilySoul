@@ -1853,6 +1853,71 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // GET /api/world/justice - 天牢诏狱与清党刑律全景（崔党名单、在押犯人、抄家与判刑卷宗、铁证、杨慎之升迁）
+    if (req.method === 'GET' && matchRoute('/world/justice')) {
+      try {
+        const member = resolveMember(req, url);
+        if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效：请先登录' });
+        const { getJusticeOverview } = await import('./world/justice.js');
+        const world = loadState(DATA_DIR);
+        const search = String(url.searchParams.get('search') || '').trim();
+        const data = getJusticeOverview(world, { search });
+        saveState(DATA_DIR, world);
+        return sendJson(res, 200, data);
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: err.message });
+      }
+    }
+
+    // POST /api/world/justice/action - 朝堂刑律六步单一写入口（抓人/提审/抄家/审判量刑/公示天下/升杨慎之/呈递铁证）
+    if (req.method === 'POST' && matchRoute('/world/justice/action')) {
+      try {
+        const body = await parseJsonBody(req, 32 * 1024);
+        const member = resolveMember(req, url);
+        if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效：请先登录' });
+        const {
+          arrestActorToPrison, interrogatePrisoner, confiscateEstate, sentencePrisoner,
+          proclaimCrimeNotice, promoteYangShenzhi, presentEvidenceToEmperor, getJusticeOverview,
+        } = await import('./world/justice.js');
+
+        const world = loadState(DATA_DIR);
+        const action = String(body.action || '').trim();
+        const actorId = String(body.actorId || '').trim();
+        const query = String(body.query || body.name || '').trim();
+        const charge = String(body.charge || '').trim();
+        const penalty = String(body.penalty || 'execute').trim();
+
+        let result;
+        if (action === 'arrest') {
+          result = arrestActorToPrison(world, query, { actorId, charge, by: member.actor || 'husband' });
+        } else if (action === 'interrogate') {
+          result = interrogatePrisoner(world, query, { actorId, by: member.actor || 'husband' });
+        } else if (action === 'confiscate') {
+          result = confiscateEstate(world, query, { actorId, charge, by: member.actor || 'husband' });
+        } else if (action === 'sentence') {
+          result = sentencePrisoner(world, query, { actorId, penalty, charge, by: member.actor || 'husband' });
+        } else if (action === 'proclaim') {
+          result = proclaimCrimeNotice(world, { actorId, by: member.actor || 'husband' });
+        } else if (action === 'promote_yang') {
+          result = promoteYangShenzhi(world);
+        } else if (action === 'present_evidence') {
+          result = presentEvidenceToEmperor(world);
+        } else {
+          return sendJson(res, 400, { ok: false, error: `未知刑律动作：${action}` });
+        }
+
+        if (result?.ok) {
+          saveState(DATA_DIR, world);
+        }
+        return sendJson(res, 200, {
+          ...result,
+          overview: getJusticeOverview(world),
+        });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: err.message });
+      }
+    }
+
     // POST /api/world/items/action { action: 'give'|'show'|'ask'|'prepare', itemId, targetActorId, itemKey }
     if (req.method === 'POST' && matchRoute('/world/items/action')) {
       try {

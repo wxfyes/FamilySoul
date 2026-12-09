@@ -19,6 +19,7 @@ import 'my_world_screen.dart';
 import 'out_and_about_sheet.dart';
 import 'roster_screen.dart';
 import 'army_sheet.dart';
+import 'justice_sheet.dart';
 import 'video_call_screen.dart';
 import 'assistant_view.dart';
 import 'inventory_sheet.dart';
@@ -69,7 +70,7 @@ class _ChatScreenState extends State<ChatScreen> {
   DateTime? _voiceStartTime;
 
   // 快捷胶囊拖拽排序与本地持久化
-  static const List<String> _defaultCapsuleKeys = ['out', 'inventory', 'beauties', 'today', 'army', 'world', 'roster'];
+  static const List<String> _defaultCapsuleKeys = ['out', 'inventory', 'beauties', 'today', 'army', 'justice', 'world', 'roster'];
   List<String> _capsuleOrder = List.from(_defaultCapsuleKeys);
 
   // 正在同屏提笔回信的信函/差事
@@ -2153,6 +2154,24 @@ class _ChatScreenState extends State<ChatScreen> {
             );
           },
         );
+      case 'justice':
+        return _buildTopQuickChip(
+          icon: Icons.gavel_rounded,
+          label: '⚖️ 天牢刑律',
+          isDark: isDark,
+          onTap: () {
+            HapticFeedback.lightImpact();
+            showModalBottomSheet(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => JusticeSheet(
+                api: provider.api,
+                onChanged: () => _refreshPlace(),
+              ),
+            );
+          },
+        );
       case 'world':
         return _buildTopQuickChip(
           icon: Icons.public_rounded,
@@ -2389,6 +2408,16 @@ class _ChatScreenState extends State<ChatScreen> {
                     showModalBottomSheet(
                       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
                       builder: (_) => ArmySheet(api: provider.api, onChanged: () => setState(() {})),
+                    );
+                  },
+                ),
+                tile(
+                  icon: Icons.gavel_rounded, label: '天牢刑律', color: const Color(0xFFEF4444),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    showModalBottomSheet(
+                      context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
+                      builder: (_) => JusticeSheet(api: provider.api, onChanged: () => _refreshPlace()),
                     );
                   },
                 ),

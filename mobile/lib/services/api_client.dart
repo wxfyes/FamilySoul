@@ -551,6 +551,31 @@ class SurfCoreApiClient {
     return null;
   }
 
+  /// 天牢诏狱与清党刑律全景（崔党名单 / 在押犯人 / 铁证 / 抄家与量刑状态）
+  Future<Map<String, dynamic>?> fetchJustice({String search = ''}) async {
+    try {
+      final params = <String, dynamic>{'token': config.token.trim()};
+      if (search.trim().isNotEmpty) params['search'] = search.trim();
+      final res = await _dio.get('${config.baseUrl}/api/world/justice', queryParameters: params);
+      if (res.statusCode == 200 && res.data is Map) {
+        return Map<String, dynamic>.from(res.data as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 天牢诏狱刑律执行（抓捕/提审/抄家/审判量刑/公示天下/升杨慎之/呈递铁证）
+  Future<Map<String, dynamic>?> justiceAction(Map<String, dynamic> body) async {
+    try {
+      final res = await _dio.post('${config.baseUrl}/api/world/justice/action',
+          queryParameters: {'token': config.token.trim()}, data: body);
+      if (res.statusCode == 200 && res.data is Map) {
+        return Map<String, dynamic>.from(res.data as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// 中馈：补发内宅积欠
   Future<Map<String, dynamic>?> householdPay() async {
     try {
