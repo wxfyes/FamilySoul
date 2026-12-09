@@ -472,20 +472,24 @@ function runLifecycle(world, events, queuePush) {
     queuePush?.({ to: 'husband', reason: 'birth', facts: { 生子: a.name }, fallback: `${a.name}生了，母子平安。`, force: true });
   }
 
-  // ② 衰老与病亡：一年长一岁；过了五十，日子开始咬人
+  // ② 衰老与病亡：按现实年死亡率换算为日概率（65岁以下不无故老死；天子/家眷/在任朝堂重臣不因随机掷骰子暴毙，其生死归于剧情与司法因果）
   for (const a of Object.values(world.actors || {})) {
-    if (!a || a.dead || a.id === 'husband') continue;
+    if (!a || a.dead || a.id === 'husband' || a.id === 'emperor') continue;
+    if (a.household || a.spouse === 'husband' || a.humanBound) continue;
+    if (a.office || a.faction || a.emperorListOrder) continue;
     // 长岁统一由 aging.js 负责（此处不再重复加岁）
     const age = Number(a.age) || 20;
-    if (age < 45) continue;
-    const p = Math.min(0.5, (age - 45) * 0.01);
-    if (Math.random() > p) continue;
+    if (age < 65) continue;
+    const annualProb = Math.min(0.25, (age - 64) * 0.015);
+    const dailyProb = annualProb / 365;
+    if (Math.random() > dailyProb) continue;
     a.dead = true;
     a.deadDay = day;
+    a.deadReason = '年迈病故';
     a.pendingDeath = true;
-    events.push(nextEvent(world, { action: 'death', actor: a.id, place: a.location, payload: { text: `${a.name}病故` }, isPublic: true }));
-    addMemory(world, { text: `${a.name}病故了`, day, about: [a.id, 'husband'], visible: 'private' });
-    queuePush?.({ to: 'husband', reason: 'death', facts: { 丧: a.name }, fallback: `${a.name}去了。`, force: true });
+    events.push(nextEvent(world, { action: 'death', actor: a.id, place: a.location, payload: { text: `${a.name}年迈病故` }, isPublic: true }));
+    addMemory(world, { text: `${a.name}年迈病故了`, day, about: [a.id, 'husband'], visible: 'private' });
+    queuePush?.({ to: 'husband', reason: 'death', facts: { 丧: a.name }, fallback: `${a.name}年迈去了。`, force: true });
   }
 
   // ③ 继承：死人名下的产业，交给配偶或子女

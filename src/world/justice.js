@@ -198,6 +198,28 @@ export function ensureCorruptOfficials(world) {
     }
   }
 
+  // 清洗旧版 clock.js 日暴毙率公式误杀的数据污染：
+  // 凡朝堂清党核心大员无司法判决（!verdict）且无明确死因（!deadReason）却被随机置为 dead=true 的，恢复生机留待相公与天子亲手清算；
+  // 凡相公亲手判斩（有 verdict 或 deadReason）者永久维持已正法。
+  const officeRestoreMap = {
+    cuiyuanli: 'chancellor',
+    luchengye: 'revenue',
+    peijingzhi: 'personnel',
+  };
+  for (const cid of CORE_PURGE_IDS) {
+    const a = world.actors?.[cid];
+    if (a && a.dead && !a.verdict && !a.deadReason) {
+      a.dead = false;
+      delete a.deadDay;
+      delete a.pendingDeath;
+      const offKey = officeRestoreMap[cid];
+      if (offKey && world.court?.offices?.[offKey] && !world.court.offices[offKey].holder) {
+        world.court.offices[offKey].holder = cid;
+        world.court.offices[offKey].vacant = false;
+      }
+    }
+  }
+
   return world.actors;
 }
 
