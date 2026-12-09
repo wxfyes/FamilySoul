@@ -1713,6 +1713,17 @@ export function healDuplicateActors(world) {
     ensureOfficialCredentials(world);
     syncAutoChronicle(world);
     fixes.push('太子太保官凭印信自愈：天子朱批圣旨与紫金鱼袋金印已入随身行囊，大事记已同步');
+
+    // 补齐王府/王宅及子房间的归属字段，避免历史派生房间出现无主告警
+    let ownerFixed = 0;
+    for (const [pid, p] of Object.entries(world.places || {})) {
+      if (!p || p.owner) continue;
+      if (/提督王府|临江·王宅|京师·提督王府/.test(String(p.name || '')) || /^(?:capital_mansion|wang_mansion)/.test(pid)) {
+        p.owner = 'husband';
+        ownerFixed += 1;
+      }
+    }
+    if (ownerFixed > 0) fixes.push(`王府房间归属自愈：补齐 ${ownerFixed} 处无主房间归属相公`);
   } catch (err) {
     console.warn('[Heal] 天子与朝堂自愈异常:', err.message);
   }

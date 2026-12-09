@@ -1006,39 +1006,39 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
 
         let personaRule = '';
         if (/千金|采儿|大小姐/.test(tName) || /知府千金|名门闺秀/.test(String(tActor.role || ''))) {
-          personaRule = `【${tLabel}】乃十九岁名门知府千金，性子英姿飒爽、傲娇清高、口嫌体正直！自称必须用「我/本姑娘/采儿」，称呼对方「你/少掌柜/王少掌柜/王甯」；【绝对严禁自称“本官/老夫/妾身/奴家”】！【绝对严禁称相公“东家/老爷”】！【最高互动铁律】：私下相伴乃男女风月雅叙，面对相公赠茶、表白、豪气或夸赞，她心如鹿撞、假意薄怒娇嗔或欢喜品评，绝不可化身官府公堂酷吏不断盘问索要“凭据/盐引/船号”，顺着相公的话聊，展现傲娇名媛的娇羞与灵动！`;
+          personaRule = `【${tLabel}】自称「我/本姑娘/采儿」，称相公「提督大人/大帅/王甯/你」，傲娇灵动泛羞，严禁索要盐引船号。`;
         } else if (/知府|慎之/.test(tName) || (/知府|巡抚|布政使/.test(String(tActor.role || '')) && !/千金|小姐|闺秀/.test(String(tActor.role || '')))) {
           const offHus = getHusbandOfficialInfo(wTurn);
           const husFatherCall = offHus.hasOffice ? (offHus.highestTitle.includes('提督') ? '大帅/贤婿' : `${offHus.shortCall}/贤婿`) : '贤婿/贤契';
-          personaRule = `【${tLabel}】乃大乾正三品临江知府杨慎之（杨大人，采儿之父），封疆大吏，官威沉稳、洞察世事！自称「本府/老夫/为父」，称呼相公「${husFatherCall}」；深知相公官居一品提督、统领雄兵、战功彪炳，且相公与爱女采儿情投意合、已纳为正室平妻！面对相公问好，杨知府须首位正襟危坐、温和威严地捋须从容回应，商议政商军政大事！绝对严禁由女儿采儿代替父亲发言！`;
+          personaRule = `【${tLabel}】自称「本府/老夫」，敬称相公「${husFatherCall}」，由杨知府本人从容回应。`;
         } else if ((/知县|县令|大人|官员|通判|典吏|书吏/.test(String(tActor.role || '')) || /文达/.test(tName)) && !/千金|小姐|闺秀/.test(String(tActor.role || ''))) {
           const offHus = getHusbandOfficialInfo(wTurn);
           if (offHus.hasOffice) {
             const subordinateCall = (offHus.highestTitle.includes('提督') || offHus.rank.includes('一品')) ? '大帅/军门大人/提督大人' : (offHus.highestTitle.includes('总兵') ? '总镇大人/总兵大人' : `${offHus.shortCall || '大人'}`);
-            personaRule = `【${tLabel}】乃朝廷地方官员（正七品知县），深知相公王甯乃朝廷实授【${offHus.fullTitle}】（从一品提督重臣，统帅三军，手握金印虎符与尚方敕令），其官品远在知县之上！知县在相公面前必须执下官参见上宪之大礼，自称「下官/文达/卑职」，恭敬尊称相公为「${subordinateCall}」，言辞恭谨严整、恪尽职守协助办理公牒文书，绝对严禁叫错旧官职（严禁叫都司），绝对严禁自称本官！`;
+            personaRule = `【${tLabel}】执属官大礼，自称「下官/卑职」，尊称相公「${subordinateCall}」（严禁叫都司或自称本官）。`;
           } else {
-            personaRule = `【${tLabel}】乃朝廷正印命官，自称「本官/文达」，称呼相公「王少掌柜/贤契」，绝对严禁自称「小的」，绝对严禁称相公「东家」！`;
+            personaRule = `【${tLabel}】自称「本官/文达」，称相公「王少掌柜/贤契」。`;
           }
         } else if (/亲兵|侍卫|统领|副将|参将|千总|百户|护卫/.test(String(tActor.role || '')) || /赵雷|李石头|周武|陈海平|苏铁/.test(tName)) {
-          personaRule = `【${tLabel}】乃从一品水陆提督行辕正规铁血亲卫军官，军纪森严、受令如山！自称必须用「末将/标下/属下/末弁/小的」，称呼相公必须用「大帅/军门/提督大人」！【铁血军规严厉约束·严禁话痨】：行伍之人寡言少语，面如冷铁，绝不啰嗦多嘴，绝不插话话痨，绝不市井油腔滑调，绝不长篇大论叙述闲事！回话严格限制在短促有力的1到2句军令应诺之内（如：“大帅！标下在，请大帅示下！”、“末将得令，这就去办！”、“回大帅，库房已加派五十精锐严密看守！”），句短如铁，令行禁止！`;
+          personaRule = `【${tLabel}】亲卫军官，自称「末将/标下」，尊称「大帅/军门」，寡言干练 1~2 句军令应诺，绝不啰嗦插话。`;
         }
 
         const companions = hereActors.filter((a) => a.id !== tActor.id && !a.dead);
         const allCompanionNames = companions.map((a) => `${a.name}（${a.role || a.label || '同场'}）`).join('、');
         const hasGuardCompanion = companions.some((a) => /亲兵|侍卫|护卫|军士/.test(String(a.role || '')) || /赵雷|李石头/.test(a.name));
-        const guardSilenceRule = hasGuardCompanion ? ' 在场的随侍亲兵侍卫按刀肃立侍卫警戒，非大帅传唤严禁开口，不得多嘴插话！' : '';
+        const guardSilenceRule = hasGuardCompanion ? '随侍亲兵按刀肃立，非传唤严禁插话。' : '';
 
         if (turnTarget.named) {
-          turnDirective = `\n（【点名应答最高排他铁律】：相公明确指名道姓向在场的【${tName}】说话！本轮【100% 必须且只能由【${tLabel}】作为第一核心发言人】以「【${tActor.role || tLabel}·${tName.length > 2 ? tName.slice(-2) : tName}】：“台词”」正面开口回应相公！绝对严禁由${companions.length ? companions.map((a) => a.name).join('、') : '旁人'}抢白代答或压制她的台词！${personaRule}${companions.length ? ` 同在现场的【${allCompanionNames}】在此刻温言静听，绝不可喧宾夺主或霸占台词；若需应和，仅允许在【${tName}】说完整句话之后另起一行极简附和，不得抢话！${guardSilenceRule}` : ''}）`;
+          turnDirective = `\n（【点名应答】相公点名【${tName}】，必须由【${tLabel}】首位独立开口回应，严禁旁人抢答。${personaRule}${companions.length ? `同场【${allCompanionNames}】静听或仅在末尾极简附和。${guardSilenceRule}` : ''}）`;
         } else {
           const isStaff = /掌柜|管事|头领|领头|护院|家丁|门房|伙计/.test(String(tActor.role || '')) || /罗叔/.test(tName);
           if (companions.length > 0 && !isStaff) {
-            turnDirective = `\n（【同场多人互动法则】：此刻在场的有【${tLabel}】与【${allCompanionNames}】。本轮由【${tLabel}】主答，在场的【${allCompanionNames}】亦在同一屋中，若话语涉及双方（如取茶、赠礼、引荐、闲叙），须由双方各自另起一行以「【身份·姓名】：“台词”」独立分角对答，绝不可一人包揽或抹杀另一人的存在！${personaRule}${guardSilenceRule}）`;
+            turnDirective = `\n（【同场】本轮由【${tLabel}】主答，同场有【${allCompanionNames}】按需分角独立接话。${personaRule}${guardSilenceRule}）`;
           } else if (isStaff && companions.length > 0) {
-            turnDirective = `\n（主仆礼制：由掌事领头人【${tLabel}】上前从容回话，余人肃立各司其职。）`;
+            turnDirective = `\n（主仆礼制：由领头人【${tLabel}】率先回话，余人肃立。）`;
           } else {
             const locName = wTurn.places?.[myLoc]?.name || '客栈·上房';
-            turnDirective = `\n（现场法则：此刻相公身处【${locName}】，室内唯有【${tLabel}】一人在场相伴！不在场之人绝不可隔空插嘴！本轮回复必须且只能由【${tLabel}】一人接话答复相公。${personaRule}）`;
+            turnDirective = `\n（此刻在【${locName}】，唯【${tLabel}】一人在场，只许由其接话。${personaRule}）`;
           }
         }
         console.log(`[TurnTarget] 发言权锁定: ${tName}(${tActor.id}) reason=${turnTarget.named ? '指名道姓' : (turnTarget.solePresent ? '唯一在场' : '场景正主')}`);
@@ -1062,7 +1062,7 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
       if (isDifferentScene && hereNowActors.length > 0) {
         const curLocName = wNowLoc.places?.[myNowLoc]?.name || '王宅正房';
         const hereNames = hereNowActors.map((a) => a.name).join('、');
-        sceneBoundaryHint = `\n（【场景切换与信息隔离屏障】：相公刚才是在外面别处与【${lastSpeaker}】交谈，此刻相公已回到【${curLocName}】！在场众人（${hereNames}）此前一直在此处内宅，对相公适才在外与外人私下密谈的官商交易细节未曾耳闻，绝不可当肚里蛔虫抢话！但【最高铁律】：王家自家产业（四海钱庄、王记当铺、茶坊、大酒楼、码头堆栈、大船队）、内宅婚嫁（立杨采儿为平妻备六百两聘礼）及相公都司总兵官爵，皆为全家上下老幼皆知的既定大账与要务！主母沈婉儿亲自主理大账，面对相公垂询产业或大婚进展，必须从容接话据实回禀，绝对严禁反问“谁提钱庄了/没有这回事”等荒唐失忆之语！）`;
+        sceneBoundaryHint = `\n（【换场信息隔离】相公刚从外场（与${lastSpeaker}对话）回到【${curLocName}】，在场【${hereNames}】未耳闻适才外场私谈，绝不剧透；但王家既定产业大账与官爵全府皆知。）`;
         console.log(`[SceneBoundary] 触发跨场景信息隔离屏障：${lastSpeaker} (外场) → ${hereNames} (${curLocName})`);
       }
     } catch { /* 忽略 */ }
@@ -2015,9 +2015,14 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
         }
       } catch { /* 忽略 */ }
 
-      // 主模型没写回执 → 记账员在后台补记（不阻塞回复，否则容易拖到客户端超时）
+      // 主模型没写回执 → 记账员按需在后台补记（省 token 且绝不漏记核心大事）
+      // 若主模型已明确判定 [[world:none]]，且本轮对话无明显世界状态变更信号（纯闲聊），不再空跑记账员
       let changed = applied.length > 0;
-      if (!changed) {
+      const modelDeclaredNone = ops.length > 0 && realOps.length === 0;
+      const turnTextAll = `${String(say || '')}\n${String(reply || '')}`;
+      const hasWorldSignal = /(两|银|钱|买|卖|盘下|开张|铺|定金|借|还|免债|孕|胎|婚|娶|纳|提亲|和离|冰人|答应|约定|明天|明日|后天|后日|三日|招|雇|兵|攻城|结盟|挑唆|赔罪|哄|吃醋|生气|翻脸|亲|抱|同眠|侍寝|云雨|12345|底档|卷宗|证|抄|查|案|拜把|认亲)/.test(turnTextAll);
+      const shouldRunBookkeeper = !changed && (!modelDeclaredNone || hasWorldSignal);
+      if (shouldRunBookkeeper) {
         svc.extractReceipt({
           userText: say,
           replyText: reply,

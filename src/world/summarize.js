@@ -270,71 +270,38 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
       /* 场景信息失败不影响摘要 */
     }
 
-    // 府中到底有谁：以世界账本为准（旧的花名册数组早就不准了）
+    // 府中到底有谁：合并「府中」与「明媒妻妾」为单一精简列表，避免重复刷两遍
     try {
       const household = Object.values(world.actors || {}).filter(
         (a) => a && a.kind !== 'human' && a.household,
       );
-      if (household.length > 0) {
-        lines.push(
-          `【府中】你的家人，天天见面的自己人：${household
-            .map((a) => {
-              const where = world.places?.[a.location]?.name || a.location || '';
-              return `${a.name}（${a.role}${where ? `，住${where}` : ''}）`;
-            })
-            .join('、')}`,
-        );
+      const seenNames = new Set();
+      const familyItems = [];
+      for (const a of household) {
+        const nm = a.name || a.id;
+        seenNames.add(nm);
+        const where = world.places?.[a.location]?.name || '';
+        const roleTag = nm.includes('芸娘') ? '二房侧室' : (a.role || '家眷');
+        familyItems.push(`${nm}（${roleTag}${where ? `，在${where}` : ''}）`);
       }
-      // 明媒妻妾全动态大账（以婚姻账本为单一真相源）
-      const wifeLines = [];
-      const mList = Array.isArray(world.marriages) && world.marriages.length > 0 ? world.marriages : null;
-      if (mList) {
-        for (const m of mList) {
-          if (!m || !m.name) continue;
-          const pName = m.placeName || (m.location && world.places?.[m.location]?.name) || '';
-          if (m.name.includes('婉儿')) {
-            wifeLines.push(`正妻 沈婉儿（掌中馈大娘子，契约正配${m.pregnancy ? '，身怀相公骨肉身孕' : ''}${pName ? `，住${pName}` : ''}）`);
-          } else if (m.name.includes('芸娘')) {
-            wifeLines.push(`二房侧室 林芸娘（如夫人，早已行过册礼纳为侧室${pName ? `，住${pName}` : ''}）`);
-          } else if (m.name.includes('婉宁')) {
-            wifeLines.push(`侧室 崔婉宁（临江士绅名门崔府千金，相公出资三百两交其筹备打理新铺${pName ? `，住${pName}` : ''}）`);
-          } else if (m.name.includes('采儿')) {
-            wifeLines.push(`正室·平妻 杨采儿（临江知府千金${pName ? `，住${pName}` : ''}）`);
-          } else if (m.name.includes('静儿')) {
-            wifeLines.push(`二房如夫人 静儿（官准和离纳聘入府${pName ? `，住${pName}` : ''}）`);
-          } else {
-            const rName = m.rank || '侧室';
-            wifeLines.push(`${rName} ${m.name}（已入王府家谱${pName ? `，住${pName}` : ''}）`);
-          }
-        }
+      // 补齐婚姻账本中未在 household 里的明媒妻妾（如默认二房侧室林芸娘等）
+      const mList = Array.isArray(world.marriages) ? world.marriages : [];
+      for (const m of mList) {
+        if (!m || !m.name || seenNames.has(m.name)) continue;
+        seenNames.add(m.name);
+        const roleTag = m.name.includes('芸娘') ? '二房侧室' : (m.rank || '侧室');
+        familyItems.push(`${m.name}（${roleTag}）`);
       }
-      if (wifeLines.length === 0) {
-        wifeLines.push('正妻 沈婉儿（掌中馈大娘子，契约正配，身怀相公骨肉身孕）');
-        wifeLines.push('二房侧室 林芸娘（如夫人，早已行过册礼纳为侧室）');
-        wifeLines.push('侧室 崔婉宁（临江士绅名门崔府千金，相公出资三百两交其筹备打理新铺）');
+      if (!seenNames.has('林芸娘')) {
+        familyItems.push('林芸娘（二房侧室）');
       }
-      lines.push(`【明媒妻妾】${wifeLines.join('、')}；名分早定，全府上下人尽皆知，绝不可说“还没定名分/张罗名分”。`);
-
-      // 议娶平妻知府千金杨采儿之大事
-      const hasYangProposal = (world.promises || []).some((p) => /采儿|知府.*求娶|求娶.*采儿/.test(String(p?.text || '')))
-        || (world.tasks || []).some((t) => /杨府|采儿|大婚/.test(String(t?.what || '')));
-      if (hasYangProposal && !wifeLines.some((l) => l.includes('杨采儿'))) {
-        lines.push('【议娶平妻·临江知府千金杨采儿】：相公已决意明媒正娶知府杨大人千金杨采儿为平妻！正妻沈婉儿深明大义已欣然应允并亲自主理婚嫁中馈，备足六百两双份聘礼与庚帖章程递往杨府知府知县过目，知府已向夫人回禀并候吉日！全府皆知此天大喜事！');
+      if (familyItems.length > 0) {
+        lines.push(`【府中】家人名分早定：${familyItems.join('、')}`);
       }
 
       if (offInfo.hasOffice) {
         const troopsTotal = Number(world.factions?.wangjia?.troops) || Number(world.military?.army) || 250;
-        const isTidu = offInfo.highestTitle.includes('提督') || offInfo.officeKey === 'tiduzongbing' || offInfo.rank.includes('一品');
-        const isZongbing = offInfo.highestTitle.includes('总兵') || offInfo.rank.includes('二品');
-        const subordinateCall = isTidu
-          ? '「大帅 / 军门大人 / 提督大人」'
-          : (isZongbing ? '「总镇大人 / 总兵大人」' : `「${offInfo.shortCall || '都司'}大人」`);
-        const merchantCall = isTidu
-          ? '「大帅 / 军门老爷 / 大东家」'
-          : (isZongbing ? '「王总镇 / 总兵老爷 / 大东家」' : `「${offInfo.shortCall || '都司'}老爷 / 大东家」`);
-        lines.push(
-          `【相公朝廷官身与武勋文凭（满城官民皆知·铁定事实）】相公王甯已率部剿平 ${offInfo.quelled} 股巨寇，获朝廷兵部武选司正式核发勘合文书，实授「${offInfo.rank}·${offInfo.highestTitle}」（历任：${offInfo.allTitles.join('、')}），钦颁《兵部武选司·${offInfo.highestTitle}实授敕牒》与《${offInfo.highestTitle}·紫金虎符与官印》均随身佩带入册，统领麾下精兵 ${troopsTotal} 人！绝非白身纯商人，更非口头应承虚衔！合城知府、知县、书吏、差役、商帮、百姓人尽皆知，下级官吏差役与麾下副将亲兵见之须执属下重礼尊称${subordinateCall}，商绅百姓敬称${merchantCall}，绝对严禁任何角色装作不知其官身、叫错旧官职（严禁叫都司或白身）或索要所谓上任文书！`,
-        );
+        lines.push(`【官身】${offInfo.rank}·${offInfo.highestTitle}（剿匪${offInfo.quelled}股，精兵${troopsTotal}人，敕牒金印虎符俱全）`);
       }
     } catch {
       /* 忽略 */
@@ -386,83 +353,69 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
       /* 忽略 */
     }
 
-    // 天下：谁占着哪些城、你自己的兵力
-    try {
-      ensureCities(world);
-      const mine = Object.entries(world.cities || {}).filter(([, c]) => c.owner === 'wangjia');
-      const powers = Object.values(world.powers || {})
-        .filter((p) => p && p.kind !== '商帮')
-        .slice(0, 4)
-        .map((p) => `${p.name}(${p.kind},兵${p.troops})`);
-      if (powers.length) lines.push(`【天下】${powers.join('、')}`);
-      // 朝中：谁坐着什么位子，哪个位子空着
+    // 天下朝政：按场景按需注入（内宅寝房闲叙时不刷朝堂山河，省动态全价 token；议事厅/官衙/皇宫/京城/军营/大酒楼/外场全量注入）
+    const isPrivateInnerRoom = /正房|暖阁|卧房|东厢|西厢|跨院|后院|花园|茶坊|闺房|上房/.test(placeName)
+      && !/议事|军机|衙|公堂|殿|宫|营|校场|酒楼|码头/.test(placeName);
+    const hasCrisis = Boolean(world.court?.mandate?.wrath || (world.court?.decisions || []).some((d) => d.kind === 'regicide'));
+    if (!isPrivateInnerRoom || hasCrisis) {
       try {
-        const coreOffices = ['宰相', '户部尚书', '兵部尚书', '江南巡抚', '临江知府', '临江府', '天子'];
-        const offs = Object.entries(world.court?.offices || {})
-          .filter(([k, o]) => coreOffices.some((co) => (o.title || '').includes(co) || k.includes(co)))
-          .slice(0, 6)
-          .map(([k, o]) => {
-            const holder = o.holder ? world.actors?.[o.holder]?.name : null;
-            return `${o.title}${holder ? ':' + holder : '（空缺）'}`;
-          });
-        if (offs.length) lines.push(`【朝中】${offs.join('、')}`);
-        const mnd = world.court?.mandate || {};
-        if (mnd.quality) {
-          lines.push(`【天意】${mnd.quality === 'benevolent_deceived' ? '当今天子并非昏君，只是被权臣蒙蔽' : '当今天子'}：${mnd.note || ''}${mnd.wrath ? '（天道已降罚，天下大乱）' : ''}`);
+        ensureCities(world);
+        const mine = Object.entries(world.cities || {}).filter(([, c]) => c.owner === 'wangjia');
+        const powers = Object.values(world.powers || {})
+          .filter((p) => p && p.kind !== '商帮')
+          .slice(0, 4)
+          .map((p) => `${p.name}(${p.kind},兵${p.troops})`);
+        if (powers.length) lines.push(`【天下】${powers.join('、')}`);
+        try {
+          const coreOffices = ['宰相', '户部尚书', '兵部尚书', '江南巡抚', '临江知府', '临江府', '天子'];
+          const offs = Object.entries(world.court?.offices || {})
+            .filter(([k, o]) => coreOffices.some((co) => (o.title || '').includes(co) || k.includes(co)))
+            .slice(0, 6)
+            .map(([k, o]) => {
+              const holder = o.holder ? world.actors?.[o.holder]?.name : null;
+              return `${o.title}${holder ? ':' + holder : '（空缺）'}`;
+            });
+          if (offs.length) lines.push(`【朝中】${offs.join('、')}`);
+          const mnd = world.court?.mandate || {};
+          if (mnd.quality) {
+            lines.push(`【天意】${mnd.quality === 'benevolent_deceived' ? '当今天子并非昏君，只是被权臣蒙蔽' : '当今天子'}：${mnd.note || ''}${mnd.wrath ? '（天道已降罚，天下大乱）' : ''}`);
+          }
+          const dec = (world.court?.decisions || []).filter((d) => d.kind === 'regicide');
+          if (dec.length) {
+            lines.push('【待决】相公已动过弑君之念。天道示警：杀的是被蒙蔽的仁君，真凶在朝中。你要把这话说给他听，等他亲口定夺——他不改口才可动手。');
+          }
+          if (world.flags?.chosenName && mnd.wrath) {
+            lines.push(`【天命】${world.flags.chosenName} 已应运而起，各地义军并立`);
+          }
+        } catch {
+          /* 忽略 */
         }
-        const dec = (world.court?.decisions || []).filter((d) => d.kind === 'regicide');
-        if (dec.length) {
-          lines.push('【待决】相公已动过弑君之念。天道示警：杀的是被蒙蔽的仁君，真凶在朝中。你要把这话说给他听，等他亲口定夺——他不改口才可动手。');
+        const own = Object.entries(world.cities || {}).filter(([, c]) => c.owner === 'wangjia').slice(0, 3);
+        if (own.length) {
+          lines.push(
+            `【你的地方】${own
+              .map(([n, c]) => `${n}（${(c.goods || []).join('/') || '无特别物产'}，物价${c.price}，税${c.tax}%，民心${c.unrest}）`)
+              .join('；')}`,
+          );
         }
-        if (world.flags?.chosenName && mnd.wrath) {
-          lines.push(`【天命】${world.flags.chosenName} 已应运而起，各地义军并立`);
+        lines.push(`【名声】士绅口碑${world.reputation ?? 50} · 官府通缉${world.wanted ?? 0}`);
+        try {
+          const key = viewer || 'husband';
+          const allies = (world.allies?.[key] || []).map((id) => world.actors?.[id]?.name).filter(Boolean);
+          if (allies.length) lines.push(`【盟友】${allies.join('、')}（可合兵）`);
+        } catch {
+          /* 忽略 */
+        }
+        if (mine.length) {
+          lines.push(`【你的城】${mine.map(([n]) => n).join('、')}`);
+        }
+        const mil = world.military || {};
+        if ((Number(mil.guards) || 0) + (Number(mil.militia) || 0) + (Number(mil.army) || 0) > 0) {
+          lines.push(`【兵马】护院${mil.guards || 0} 乡勇${mil.militia || 0} 兵马${mil.army || 0} · 训练${mil.quality || 0} 士气${mil.morale || 0} 粮草${mil.supplies || 0}日`);
         }
       } catch {
         /* 忽略 */
       }
-      // 地方：物产、物价、税率、民心
-      const own = Object.entries(world.cities || {}).filter(([, c]) => c.owner === 'wangjia').slice(0, 3);
-      if (own.length) {
-        lines.push(
-          `【你的地方】${own
-            .map(([n, c]) => `${n}（${(c.goods || []).join('/') || '无特别物产'}，物价${c.price}，税${c.tax}%，民心${c.unrest}）`)
-            .join('；')}`,
-        );
-      }
-      lines.push(`【名声】士绅口碑${world.reputation ?? 50} · 官府通缉${world.wanted ?? 0}`);
-      try {
-        const here = world.actors?.[viewer || 'husband']?.location;
-        const hereCity = world.places?.[here]?.name || '';
-        const near = (world.terrain || []).filter((t) => (t.cities || []).some((cn) => hereCity.includes(String(cn).replace('府', '')) || String(cn).includes(hereCity)));
-        const list = near.length ? near : (world.terrain || []).slice(0, 3);
-        if (list.length) {
-          lines.push(`【山河】${list.map((t) => `${t.name}（${t.note}）`).join('；')}`);
-        }
-      } catch {
-        /* 忽略 */
-      }
-      try {
-        const key = viewer || 'husband';
-        const allies = (world.allies?.[key] || []).map((id) => world.actors?.[id]?.name).filter(Boolean);
-        if (allies.length) lines.push(`【盟友】${allies.join('、')}（可合兵）`);
-      } catch {
-        /* 忽略 */
-      }
-      try {
-        const st = standingOf(world);
-        lines.push(`【身份】${st.level}（${st.note}）${st.next ? `，距「${st.next.name}」还差 ${Math.max(0, st.next.at - st.score)} 分` : ''}`);
-      } catch {
-        /* 忽略 */
-      }
-      if (mine.length) {
-        lines.push(`【你的城】${mine.map(([n]) => n).join('、')}`);
-      }
-      const mil = world.military || {};
-      if ((Number(mil.guards) || 0) + (Number(mil.militia) || 0) + (Number(mil.army) || 0) > 0) {
-        lines.push(`【兵马】护院${mil.guards || 0} 乡勇${mil.militia || 0} 兵马${mil.army || 0} · 训练${mil.quality || 0} 士气${mil.morale || 0} 粮草${mil.supplies || 0}日`);
-      }
-    } catch {
-      /* 忽略 */
     }
 
     const moneyText = money(world.assets || {});
@@ -634,16 +587,16 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
       /* 忽略 */
     }
 
-    // 长期记忆：按当前在场人物精准召回与他们的过往旧事（不受 5 条截断与 36 字截断限制）
+    // 长期记忆：按当前在场人物精准召回与他们的过往旧事（经相似度去重后 12 条互不重复的核心旧事，更省 token 且不健忘）
     try {
       const husLoc = world.actors?.husband?.location;
       const presentIds = Object.values(world.actors || {})
         .filter((a) => a && !a.dead && a.id !== 'husband' && a.location === husLoc)
         .map((a) => a.id);
       const targetIds = presentIds.length > 0 ? presentIds : ['husband'];
-      const mems = recallMemories(world, targetIds, { limit: 16 });
+      const mems = recallMemories(world, targetIds, { limit: 12 });
       if (mems.length > 0) {
-        lines.push(`【你与在场之人的过往旧事（铁定事实，对话时必须牢记，绝不可说不记得或前后矛盾）】${mems.join('；')}`);
+        lines.push(`【与在场之人的过往旧事（铁定事实，必须牢记）】${mems.join('；')}`);
       }
     } catch {
       /* 忽略 */

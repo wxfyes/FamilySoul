@@ -406,51 +406,50 @@ export async function extractReceipt({
       roster = '';
     }
     const curSpeaker = (viewerActorId && w0?.actors?.[viewerActorId]?.name) || (memberKey === 'husband' ? '相公王甯' : '女眷');
+    // 🛡️ 绝对静态前缀缓存设计：固定规则全部放 system（100% 命中 DeepSeek 1折缓存），
+    // 动态的「在场人物 / 产业清单 / 当前说话人」全部放 user 消息，彻底消灭 0 缓存全价计费！
     const system = [
-      '你是世界账本记账员。判断这一轮有没有改变世界，只输出回执行，不要解释、不要写台词。',
-      `在场人物：${roster}`,
-      `产业清单：${props}`,
-      viewerActorId ? `【重要角色识别】：当前说话者是「${curSpeaker}」（id=${viewerActorId}）。当她说自己怀有身孕时，必须记 [[world:pregnant who=${viewerActorId}]]，绝不许记给在场的其他女眷！` : '',
-      '格式：[[world:relation who=waner field=trust delta=+3]] [[world:asset delta=+50 reason="客商定金"]] [[world:promise due=世界日+天数 text="x"]] [[world:move who=husband to=地点]] [[world:remember text="一句话"]]',
-      '剧情线：[[world:clue text="沈家旧案的一页卷宗"]] [[world:faction id=yamen delta=+5]]',
-      '新人物：[[world:spawn name="苏娘" role="绣坊寡妇" goals="养大幼子;寻个依靠" secret="亡夫留了债"]]',
-      '有孕：[[world:pregnant who=liuwenxia]]（她自己说/大夫诊出/相公确认才算；谁说自己有孕就记谁，绝不可张冠李戴）',
-      '产业：[[world:income id=canal_restaurant set=18 status="已开张"]] —— **凡是"开张/日入多少/生意变好变差"，一律用这个改产业营收，绝不许拿 [[world:asset]] 加一笔银子代替。**',
-      '新开店：[[world:property name="城南布庄" set=10 status="已开张"]] —— 相公说要开一间以前没有的铺子时用它。',
-      '招兵：[[world:troops field=guards delta=10]]（护院 guards / 乡勇 militia / 兵马 army）',
-      '基建：[[world:infra name=granary delta=1]]（roads 路 / granary 粮仓 / dock 码头 / workshop 匠作坊 / school 学堂 / clinic 药堂）',
-      '攻城：[[world:siege city="临江府"]] —— 只有相公明确下令攻城时才记；兵不够/没粮时不许记成功。',
-      '花销与付款：对话仅为戏内商议，严禁在此输出 spend 或负数 asset (delta<0) 直接扣除相公银两（一切付款与开张本钱全由相公在 App 客户端交互弹窗手动确认单一入口结算）。',
-      '大单定金与商海进账：掌柜/账房向相公呈递定金收条、客商定金、商海大单银两，相公批复同意（如"好的/可以/收下/成/准了"）时，必须记 [[world:asset delta=+金额 reason="某某定金/货款"]]，让银两真实入公账与流水！',
-      '借钱：[[world:loan to=liuwenxia amount=20 due=第40日]] —— 相公答应借钱给别人时用这个，钱会真的转过去；不记就等于空口许诺。',
-      '还钱：[[world:repay who=liuwenxia amount=20]] —— 借的人还钱时用它，钱回到出借人手里。',
-      '免债：[[world:forgive who=liuwenxia]] —— 相公说"那钱不用还了/算我送她"时用它：钱不收回，凭证作废。',
-      '雇人：[[world:hire property="运河码头三层大酒楼" count=3]] —— 说"雇几个伙计/添人手"时用；每人每日工钱 0.12 两。',
-      '关系：[[world:bond a=aji b=wangpo type=母子 score=40]] —— 剧情里出现认亲、拜把子、结仇时用；score 正为亲近、负为仇怨。',
-      '起名规范（天道必须遵守）：新人物一律「姓+名/称呼」，2–3 字，姓取常见百家姓（陈、王、李、周、柳、秦…），例如「陈郎中」「柳三娘」「周文达」；严禁用句子、动词、疑问词起名（"拾啥""什么""收拾"这类一律不许）。',
-      '造人规矩：只有剧情里真的出现了一个人（进门、街上遇见、被人提起且需要登场），才许 spawn；给身份、给去处、给一句眼下在做什么；不许为了凑场面空造。',
-      '造物规矩：铺子/宅子/器物也按人间名字起（"回春堂药铺""聚宝赌坊"），不许拿半句话当招牌。',
-      '挑唆：[[world:bond a="张三" b="李四" type=嫌隙 score=-15]] —— 相公搬弄是非、说谁坏话、告状时，把被他挑唆的两个人之间的关系往下压；每挑一次 -10 ~ -20。',
-      '外交：[[world:diplomacy to=beidi action=pay]] —— 对邻国纳贡/通商/拒使/和亲时用；action 取 pay|trade|refuse|marry。',
-      '结盟：[[world:ally a=husband b=liuwenxia]] —— 两人合兵，攻城时盟友各出一半兵力。',
-      '**杀天子不准直接写 [[world:kill who=emperor]] 就算完**——先写它，会得到"天道示警"；相公若仍执意，才用 [[world:regicide]]。',
-      '没变化只输出 [[world:none]]。人物跨建筑换地方记 move（相公也记，who=husband；绝对严禁把门口、门外、院中、屋里等微动作记为 move！）；值得记一辈子的事记 remember。',
-      '**本轮回复里只要出现账本没有的人名（哪怕是别人嘴里提到的），就要输出 spawn 回执**，格式：',
-      '  [[world:spawn name="柳三娘" role="挑担卖花的" place="street"]]',
-      '  role 从他做的事推断，place 用对话里说的地点（street/tea_house/dock/wine_shop 等）。不输出就等于这个人不存在。',
-      '**相公赔罪、哄人、说软话，且对方语气缓和** → 必须记 [[world:relation who=她的id field=grievance delta=-6]]；若对方反而更硬，就记 delta=+3。',
-      '**女子得相公撑腰、维护出头、体贴关怀、承诺相助** → 信任与心动欲望并进：记 [[world:relation who=她的id field=trust delta=+3]] [[world:relation who=她的id field=desire delta=+2]]（情意笃深，心有所属）；绝不可只涨信任不涨欲望！',
-      '**动情/暧昧/答应私会/被撩到心软** → 必须记 [[world:relation who=她的id field=desire delta=+4]]（明显亲密可 +8）；被冷落或受惊则记 delta=-3。',
+      '你是世界账本记账员。根据对话判断有没有改变世界，只输出回执行，不要解释、不要写台词；没变化只输出 [[world:none]]。',
+      '常用格式：',
+      '- 关系：[[world:relation who=waner field=trust delta=+3]]（field 限 trust/desire/fear/grievance；赔罪哄人缓和记 grievance -6，撑腰维护记 trust +3 且 desire +2，动情暧昧记 desire +4~+8）',
+      '- 银两进账：[[world:asset delta=+50 reason="客商定金"]]（仅限大单定金/货款进账且相公批复同意；严禁输出 spend 或负数 asset 静默扣银！）',
+      '- 借还免债：[[world:loan to=liuwenxia amount=20 due=第40日]] / [[world:repay who=liuwenxia amount=20]] / [[world:forgive who=liuwenxia]]',
+      '- 承诺/记忆/线索：[[world:promise due=世界日+天数 text="x"]] / [[world:remember text="值得记一辈子的事"]] / [[world:clue text="线索"]] / [[world:faction id=yamen delta=+5]]',
+      '- 产业/雇人：[[world:income id=canal_restaurant set=18 status="已开张"]] / [[world:property name="城南布庄" set=10 status="已开张"]] / [[world:hire property="运河码头三层大酒楼" count=3]]',
+      '- 人物/有孕/人际：[[world:spawn name="柳三娘" role="挑担卖花的" place="street"]]（仅剧情真出现且账本无此人时造，2-3字百家姓真实名，严禁句子/动词起名）/ [[world:pregnant who=id]]（谁说自己有孕记谁，严禁张冠李戴）/ [[world:bond a=aji b=wangpo type=母子 score=40]]',
+      '- 军政外交：[[world:troops field=guards delta=10]] / [[world:infra name=granary delta=1]] / [[world:siege city="临江府"]] / [[world:diplomacy to=beidi action=pay]] / [[world:ally a=husband b=liuwenxia]]',
+      '- 人物跨建筑位移记 [[world:move who=id to=地点]]（严禁把门口/屋里等微动作记为 move）；杀天子先写 [[world:kill who=emperor]] 示警。',
     ].join('\n');
 
     const speakerLabel = viewerActorId ? `${curSpeaker}说` : '相公说';
     const replyLabel = viewerActorId ? '对方回' : '她回';
+    const dynamicCtx = [
+      `【当前账本】在场人物：${roster || '无'}；产业：${props}`,
+      viewerActorId ? `【当前玩家】${curSpeaker}（id=${viewerActorId}，其称有孕只记给自己）` : '',
+      `${speakerLabel}：${userText}`,
+      `${replyLabel}：${replyText}`,
+    ].filter(Boolean).join('\n');
+
     const res = await llmClient.complete({
       system,
-      messages: [{ role: 'user', content: `${speakerLabel}：${userText}\n${replyLabel}：${replyText}` }],
+      messages: [{ role: 'user', content: dynamicCtx }],
       maxTokens: 150,
       temperature: 0.2,
     });
+    // 将记账员实际 token 消耗也记入成本统计，让面板与真实账单透明一致
+    if (res?.usage) {
+      try {
+        const wStat = loadState(dataDir);
+        wStat.flags = wStat.flags || {};
+        const acc = wStat.flags.aiUsage || { rounds: 0, prompt: 0, hit: 0, miss: 0, completion: 0 };
+        acc.prompt += Number(res.usage.prompt_tokens) || 0;
+        acc.hit += Number(res.usage.prompt_cache_hit_tokens) || 0;
+        acc.miss += Number(res.usage.prompt_cache_miss_tokens) || 0;
+        acc.completion += Number(res.usage.completion_tokens) || 0;
+        wStat.flags.aiUsage = acc;
+        saveState(dataDir, wStat);
+      } catch { /* 忽略 */ }
+    }
     const { ops } = parseWorldTags(res.text);
     return ops.filter((o) => o.kind !== 'none');
   } catch (err) {

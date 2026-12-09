@@ -166,6 +166,49 @@ export function migrateMemories(world) {
 }
 
 /**
+ * 轻量 2-gram 相似度去重（只影响召回展示，绝不删除账本原记录）
+ * 同件事重复记了 3~4 遍时保留信息最全/最新的一条，省出动态 token 并腾位召回更多不同往事。
+ */
+function dedupeSimilarMemories(texts) {
+  if (!Array.isArray(texts) || texts.length <= 1) return texts || [];
+  const bigramsOf = (s) => {
+    const clean = String(s || '').replace(/[^\u4e00-\u9fa50-9]/g, '');
+    const set = new Set();
+    for (let i = 0; i < clean.length - 1; i += 1) {
+      set.add(clean.slice(i, i + 2));
+    }
+    return set;
+  };
+  const jaccard = (a, b) => {
+    if (!a.size || !b.size) return 0;
+    let inter = 0;
+    for (const x of a) if (b.has(x)) inter += 1;
+    return inter / (a.size + b.size - inter);
+  };
+  const kept = [];
+  for (const raw of texts) {
+    const t = String(raw || '').trim();
+    if (!t) continue;
+    const g = bigramsOf(t);
+    let dupIdx = -1;
+    for (let i = 0; i < kept.length; i += 1) {
+      if (kept[i].text === t || jaccard(kept[i].grams, g) >= 0.52) {
+        dupIdx = i;
+        break;
+      }
+    }
+    if (dupIdx >= 0) {
+      if (t.length >= kept[dupIdx].text.length) {
+        kept[dupIdx] = { text: t, grams: g };
+      }
+    } else {
+      kept.push({ text: t, grams: g });
+    }
+  }
+  return kept.map((x) => x.text);
+}
+
+/**
  * 唯一召回口：与 ids 里任何一人相关的旧事
  * 相关 = about 命中 或 正文点到其名（兼容尚未迁移的老数据）
  * 公告只有当事人在 ids 里才算相关。
@@ -214,8 +257,10 @@ export function recallMemories(world, ids = [], { limit = 16, query = '' } = {})
     return names.some((n) => t.includes(n));
   });
 
-  if (hits.length <= limit) {
-    return hits.map((m) => String(m.text));
+  // 先对命中的文本做相似去重，腾出名额给更多不同的珍贵旧事
+  const dedupedTexts = dedupeSimilarMemories(hits.map((m) => String(m.text)));
+  if (dedupedTexts.length <= limit) {
+    return dedupedTexts;
   }
 
   // 如果超出 limit，确保重要里程碑（如赎契、身孕、立约、2026、老公、婚配、共管底档）与玩家当前提及的内容优先保留
@@ -223,11 +268,9 @@ export function recallMemories(world, ids = [], { limit = 16, query = '' } = {})
 
   const pinned = [];
   const rest = [];
-  for (const m of hits) {
-    const t = String(m.text);
-    const about = Array.isArray(m.about) ? m.about : [];
+  for (const t of dedupedTexts) {
     const isTargetMention = qMentioned.length > 0 && (
-      qMentioned.some((id) => about.includes(id) || aliasesOf(world, id).some((n) => t.includes(n)))
+      qMentioned.some((id) => aliasesOf(world, id).some((n) => t.includes(n)))
     );
     const isCore = isTargetMention ||
       /(契纸|赎|还清|归到.*名下|身孕|骨肉|2026|老公|托付终身|立约|私情|上房|留宿|侍寝|肌肤|定情|认下.*(关系|私情)|应了.*(相公|王甯)|同床|云雨|圆房|收了房|夫妻之实|姐妹|侧室|和离|过门|底档|核账|大门|相称|摊明|相好|答应|妆匣)/.test(t) ||
@@ -243,5 +286,5 @@ export function recallMemories(world, ids = [], { limit = 16, query = '' } = {})
   const selectedRest = keepRestCount > 0 ? rest.slice(-keepRestCount) : [];
   // 保持原有时间顺序输出
   const selectedSet = new Set([...selectedPinned, ...selectedRest]);
-  return hits.map((m) => String(m.text)).filter((t) => selectedSet.has(t));
+  return dedupedTexts.filter((t) => selectedSet.has(t));
 }

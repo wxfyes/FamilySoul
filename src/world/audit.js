@@ -210,12 +210,12 @@ export function auditOwnership(world) {
     // 子房间继承父地点归属
     if (p.parent) {
       const parentPlace = world.places?.[p.parent];
-      if (parentPlace?.owner || propPlaceIds.has(p.parent) || /place_44|res_xinyage|yang_mansion|husband_room|tea_house/.test(p.parent)) {
+      if (parentPlace?.owner || propPlaceIds.has(p.parent) || /place_44|res_xinyage|yang_mansion|husband_room|tea_house|capital_mansion|wang_mansion/.test(p.parent)) {
         continue;
       }
     }
-    // 相公名下产业的场所
-    if (propPlaceIds.has(id) || /place_44|tea_house|husband_room/.test(id)) continue;
+    // 相公名下产业的场所与王府派生房间
+    if (propPlaceIds.has(id) || /place_44|tea_house|husband_room|capital_mansion|wang_mansion/.test(id) || /提督王府|临江·王宅/.test(String(p.name || ''))) continue;
 
     issues.push({ kind: 'own', level: 'warn', text: `地点无主：${p.name || id}` });
   }
