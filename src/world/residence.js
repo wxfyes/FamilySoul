@@ -810,7 +810,7 @@ export function pruneRemoteCourts(world) {
 /**
  * 相公调配府内眷属居所单一入口（自由分房调迁令）
  */
-export function assignChamber(world, actorQuery, roomQuery, { orderedBy = 'husband' } = {}) {
+export function assignChamber(world, actorQuery, roomQuery, { orderedBy = 'husband', moveNow = true } = {}) {
   const actorStr = String(actorQuery || '').trim();
   const roomStr = String(roomQuery || '').trim();
   if (!actorStr || !roomStr) return { ok: false, error: '缺少人名或房名' };
@@ -877,8 +877,10 @@ export function assignChamber(world, actorQuery, roomQuery, { orderedBy = 'husba
   targetActor.assignedBy = orderedBy;
   targetActor.assignedAt = world.clock?.day || 26;
 
-  // 4. 物理搬迁（以 ui 操作权限确保顺利入驻）
-  moveActor(world, targetActor.id, targetPlace.id, 'ui', `相公恩旨安置居所至${targetPlace.name}`);
+  // 4. 物理搬迁（仅显式搬房时以 ui 权限移入；后台自愈校准归属时不打断当前陪伴对话）
+  if (moveNow) {
+    moveActor(world, targetActor.id, targetPlace.id, 'ui', `相公恩旨安置居所至${targetPlace.name}`);
+  }
 
   return {
     ok: true,

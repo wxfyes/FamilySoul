@@ -163,10 +163,11 @@ export function applyAction({ dataDir, world, intent, verdict = {}, gate = null 
         }
       }
 
-      // 后宅门第：别人的正房/厢房/后院，外人止步（本家、当日请帖除外）
+      // 后宅门第：别人的正房/厢房/后院，外人止步（本家、当日请帖、主人亲自宣召除外）
+      const summonedByHost = Boolean(intent.params?.summonedBy === 'husband' || (intent.origin === 'ui' && intent.params?.byUi));
       try {
         const destRoom = world.places?.[finalTargetId];
-        if (destRoom && isInnerRoom(destRoom)) {
+        if (!summonedByHost && destRoom && isInnerRoom(destRoom)) {
           const home = homeOf(world, destRoom);
           if (home && !belongsTo(world, actor, home) && !invitedToday(world, actor, home)) {
             const fallback = home.rooms?.hall?.id || home.rooms?.gate?.id || home.id;
@@ -178,11 +179,11 @@ export function applyAction({ dataDir, world, intent, verdict = {}, gate = null 
         }
       } catch { /* 忽略 */ }
 
-      // 门禁：别人的私宅，外人不许直接进正房内院——先到大门/门房
+      // 门禁：别人的私宅，外人不许直接进正房内院——先到大门/门房（主人亲自宣召直接放行）
       try {
         const dest = world.places?.[finalTargetId];
         const parentId2 = dest?.parent || (dest?.residence ? dest.id : '');
-        if (dest && dest.residence) {
+        if (!summonedByHost && dest && dest.residence) {
           const owner = String(dest.owner || '');
           const meId = String(actor.id || '');
           const isFamily = actor.household || actor.spouse === 'husband' || meId === owner

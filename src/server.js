@@ -2989,15 +2989,26 @@ const server = http.createServer(async (req, res) => {
             });
           }
         }
-        const hereName = world.places?.[me?.location]?.name || '';
-        const intent = {
-          id: `ui_come_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-          actor: id, verb: 'MOVE', target: hereName, companions: [],
-          params: { byUi: true, summonedBy: 'husband' }, origin: 'ui',
-        };
-        const r = applyAction({ dataDir: DATA_DIR, world, intent, verdict: { companionConsented: true } });
-        const after = peek(DATA_DIR);
-        return sendJson(res, 200, { ok: true, applied: Boolean(r.applied), place: after.places?.[after.actors?.[id]?.location]?.name || '' });
+        // 非真人 NPC（含岳父杨慎之、文武百官、家眷、市井人物）：一律以精确目标地点 ID 走单一写入口 moveActor
+        const myLoc = me?.location;
+        if (!myLoc || !world.places?.[myLoc]) {
+          return sendJson(res, 200, { ok: false, error: '当前所在地点无效，无法传唤' });
+        }
+        delete her.awayUntil;
+        const mv = moveActor(world, id, myLoc, 'ui', actorId === 'husband' ? '相公界面召唤到场' : '主家界面传唤到场');
+        if (!mv?.ok) {
+          return sendJson(res, 200, { ok: false, applied: false, error: mv?.error || '传唤未成功' });
+        }
+        world.chatPartners = world.chatPartners || {};
+        world.chatPartners[actorId] = id;
+        saveState(DATA_DIR, world);
+        const hereName = world.places?.[myLoc]?.name || myLoc;
+        return sendJson(res, 200, {
+          ok: true,
+          applied: true,
+          place: hereName,
+          line: `（${her.name}奉召来到「${hereName}」。）`,
+        });
       } catch (err) {
         return sendJson(res, 500, { ok: false, error: err.message });
       }

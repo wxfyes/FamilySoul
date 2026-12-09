@@ -61,19 +61,27 @@ export function parseSummonTarget(rawText, recentMessages = []) {
  */
 export function pickSummonActor(world, targetName, selfId = 'husband') {
   if (!targetName || targetName.length < 2) return null;
-  const cands = Object.values(world?.actors || {}).filter((a) => {
-    if (!a || a.dead || a.id === selfId) return false;
-    if (a.name === targetName) return true;
-    if (targetName.length >= 2 && (a.name.endsWith(targetName) || a.name.includes(targetName))) return true;
-    return false;
-  });
+  const scoreOf = (a) => {
+    if (!a || a.dead || a.id === selfId) return 0;
+    const nm = String(a.name || '');
+    const aliases = Array.isArray(a.alias) ? a.alias.map((x) => String(x || '')) : [];
+    const label = String(a.label || '');
+    let s = 0;
+    if (nm === targetName) s = 100;
+    else if (aliases.includes(targetName) || label === targetName) s = 90;
+    else if (targetName.length >= 2 && nm.endsWith(targetName)) s = 70;
+    else if (targetName.length >= 2 && (nm.includes(targetName) || aliases.some((al) => al && (al === targetName || al.includes(targetName) || targetName.includes(al))))) s = 50;
+    if (!s) return 0;
+    const inMansion = (a.location && String(a.location).startsWith('wang_mansion_')) || a.household ? 5 : 0;
+    const isKin = a.daughter === 'yangzhenhua' || a.spouse === 'husband' ? 4 : 0;
+    return s + inMansion + isKin;
+  };
+  const cands = Object.values(world?.actors || {})
+    .map((a) => ({ a, score: scoreOf(a) }))
+    .filter((x) => x.score > 0);
   if (!cands.length) return null;
-  cands.sort((x, y) => {
-    const xInMansion = (x.location && x.location.startsWith('wang_mansion_')) || x.household ? 2 : 0;
-    const yInMansion = (y.location && y.location.startsWith('wang_mansion_')) || y.household ? 2 : 0;
-    return yInMansion - xInMansion;
-  });
-  return cands[0];
+  cands.sort((x, y) => y.score - x.score);
+  return cands[0].a;
 }
 
 /**

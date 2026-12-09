@@ -174,8 +174,8 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
               const isCouncilOrMilitary = /议事厅|帅堂|校场|前堂|大堂|白虎堂|值房|门房/.test(String(herePlace?.name || '')) || String(hereLoc || '').includes('council');
 
               const candidateIds = isCouncilOrMilitary
-                ? ['general_zhaolei', 'general_zhouwu', 'general_lishitou', 'shenwaner', 'yangcaier']
-                : ['shenwaner', 'yangcaier', 'linyunniang', 'cuiwanning', 'zhanjing', 'xiaocui', 'general_zhaolei'];
+                ? ['general_zhaolei', 'general_zhouwu', 'general_lishitou', 'waner', 'yangzhenhua']
+                : ['waner', 'yangzhenhua', 'yunnia', 'cuiwanning', 'zhanjing', 'xiaocui', 'general_zhaolei'];
 
               const arrived = [];
               for (const id of candidateIds) {
@@ -194,7 +194,7 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
                 wS.chatPartners = wS.chatPartners || {};
                 const primaryActor = isCouncilOrMilitary
                   ? (wS.actors.general_zhaolei || arrived[0])
-                  : (wS.actors.shenwaner || arrived[0]);
+                  : (wS.actors.waner || arrived[0]);
                 wS.chatPartners[meS.id] = primaryActor.id;
                 saveState(svc.dataDir, wS);
                 summonedNames = arrived.map((a) => a.name);
@@ -229,6 +229,8 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
                 svc._lastSummonNotice = `【提示】${summonedActor.name}奉召，已从${fromPlace}快步赶到了跟前。`;
                 contextHintEarly += `（【已奉召到场】：相公亲自传唤，${summonedActor.name} 已从「${fromPlace}」快步赶到相公跟前！本轮【必须】由 ${summonedActor.name} 亲自开口向相公肃拜应答，在场其他人切勿抢话插嘴！）\n`;
                 console.log(`[Summon] 成功召来：${summonedActor.name} 从 ${fromPlace} 移至 ${wS.places?.[meS.location]?.name || meS.location}`);
+              } else {
+                console.warn(`[Summon] 传唤未通过：${summonedActor.name}(${summonedActor.id}) → ${meS.location}，原因=${mvRes?.error || 'unknown'}`);
               }
             }
           }
@@ -2182,8 +2184,9 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
             for (const [aId, a] of Object.entries(wPres.actors || {})) {
               if (!a || a.dead || aId === 'husband') continue;
               if (a.household || ['waner', 'yunnia', 'xiaocui', 'zhanjing', 'yangzhenhua'].includes(aId) || /亲兵|侍卫|护院|副将|参将/.test(a.role || '')) {
-                moveActor(wPres, aId, hereLoc, 'husband_summon');
-                summoned.push(a.name);
+                delete a.awayUntil;
+                const mv = moveActor(wPres, aId, hereLoc, 'world', '相公全员宣召到场');
+                if (mv?.ok) summoned.push(a.name);
               }
             }
             saveState(svc.dataDir, wPres);

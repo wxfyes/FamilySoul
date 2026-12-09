@@ -1,4 +1,5 @@
 import { addItem, itemsOf, getHusbandOfficialInfo } from './items.js';
+import { moveActor } from './position.js';
 
 /**
  * 姻亲：说亲、婚配、结亲。
@@ -472,14 +473,19 @@ export function executeMarriageAlliance(world, {
     };
   }
 
-  // 5. 女方状态确立与入籍王府
+  // 5. 女方状态确立与入籍王府（幂等守护：已成婚且已有有效现址者绝不强行瞬移打断当前陪伴/剧情）
+  const wasAlreadyMarried = Boolean(girl.household && girl.spouse === 'husband');
   girl.household = true;
   girl.spouse = 'husband';
   girl.marital = 'married';
   girl.role = formalRank;
-  girl.title = `${formalStatus}·${girl.title || girl.label || girlName}`;
+  const rawTitle = String(girl.title || girl.label || girlName);
+  girl.title = rawTitle.startsWith(`${formalStatus}·`) ? rawTitle : `${formalStatus}·${rawTitle}`;
   girl.home = 'wang_mansion';
-  girl.location = chosenChamber;
+  if (!wasAlreadyMarried || !girl.location || !world.places?.[girl.location]) {
+    const mv = moveActor(world, girlId, chosenChamber, 'ui', '大婚入府安居');
+    if (!mv?.ok) girl.location = chosenChamber;
+  }
   girl.residence = { type: 'own', placeId: chosenChamber };
   girl.relations = girl.relations || {};
   girl.relations.husband = {

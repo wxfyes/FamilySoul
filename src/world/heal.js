@@ -1323,8 +1323,8 @@ export function healWorld(world) {
     if (caier) {
       const targetMain = world.places?.wang_mansion__main_room ? 'wang_mansion__main_room' : (world.places?.husband_room ? 'husband_room' : 'wang_mansion');
       if (caier.location === 'wang_mansion__east_room' || caier.quarters === 'wang_mansion__east_room' || !caier.assignedRoom) {
-        assignChamber(world, 'yangzhenhua', targetMain, { orderedBy: 'husband' });
-        fixes.push('内眷正名：并嫡平妻杨采儿居所正式迁入提督王府正房暖阁，与发妻并尊！');
+        assignChamber(world, 'yangzhenhua', targetMain, { orderedBy: 'husband', moveNow: false });
+        fixes.push('内眷正名：并嫡平妻杨采儿居所登记校准为提督王府正房暖阁，与发妻并尊！');
       }
     }
 

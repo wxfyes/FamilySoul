@@ -13,6 +13,8 @@ import { isInnerRoom, isChamberRoom } from './privacy.js';
 import { isHumanOnline } from './presence.js';
 
 export const MOVE_REASONS = new Set(['ui', 'world']);
+// 统一召唤/奉召语义规则（寝室准入、离线代理召唤、刚请走召回、下人听宣共享同一份规则定义）
+const SUMMON_NOTE_RE = /特召|叫到跟前|相公召见|相公宣召|全员宣召|界面召唤|提审|安置居所|恩旨|分房|安歇|听召|召唤|奉召|传唤|叫来|召来|带上来|随相公|厅上候令|听命往某处|都到议事厅/;
 
 function humanBoundSet(world) {
   const s = new Set();
@@ -80,7 +82,7 @@ export function moveActor(world, actorId, placeId, reason = 'world', note = '') 
       || a.spouse === 'husband'
       || ['waner', 'yunnia', 'xiaocui', 'yangzhenhua'].includes(actorId)
       || /正妻|正室|平妻|大娘子|二房|如夫人|侧室|侍妾|通房/.test(role);
-    if (!isMasterFamily && isChamberRoom(destPlace) && !/特召|叫到跟前|相公召见|提审|安置居所|恩旨|分房|安歇|听召|召唤|奉召|传唤|叫来|带上来|相公宣召|随相公/.test(String(note || ''))) {
+    if (!isMasterFamily && isChamberRoom(destPlace) && !SUMMON_NOTE_RE.test(String(note || ''))) {
       if (/伙计|跑堂/.test(role)) {
         placeId = world.places?.tea_house ? 'tea_house' : 'street';
       } else if (/统领|亲兵|侍卫|护卫|军士|武官|副将|参将|千总|百户/.test(role) || actorId.startsWith('general_')) {
@@ -100,7 +102,7 @@ export function moveActor(world, actorId, placeId, reason = 'world', note = '') 
       || String(world.places?.[homeId]?.parent || '') === String(placeId)
       || String(destPlace?.parent || '') === homeId
     );
-    if (outerStaff && !goingHome && isInnerRoom(destPlace) && !/当值|值房|通禀允入/.test(String(note || ''))) {
+    if (outerStaff && !goingHome && isInnerRoom(destPlace) && !/当值|值房|通禀允入/.test(String(note || '')) && !SUMMON_NOTE_RE.test(String(note || ''))) {
       if (/离场|送客|退下|去忙|散了/.test(String(note || ''))) {
         const gate = Object.keys(world.places || {}).find((id) => /朱漆大门|门房|外院|门头|大门/.test(String(world.places[id]?.name || '')));
         if (gate) placeId = gate;
@@ -117,15 +119,18 @@ export function moveActor(world, actorId, placeId, reason = 'world', note = '') 
   if (isHumanBound(world, actorId) && reason !== 'ui') {
     const offline = !isHumanOnline(actorId);
     const selfAllowed = selfMove && offline;
-    // 真人离线时：允许相公召见、叫到跟前、神识代演、随行同行入住、暗号开门迎客；在线或未经许可跨场所一律拒绝
-    const proxyMove = offline && /随行|领路|同行|跟随|暗号|开门|迎客|候约|相公召见|神识代演|叫到跟前|同行入住|开房入住/.test(String(note || ''));
+    // 真人离线时：允许相公宣召/召见/叫到跟前、神识代演、随行同行入住、暗号开门迎客；在线或未经许可跨场所一律拒绝
+    const proxyMove = offline && (
+      SUMMON_NOTE_RE.test(String(note || ''))
+      || /随行|领路|同行|跟随|暗号|开门|迎客|候约|神识代演|同行入住|开房入住/.test(String(note || ''))
+    );
     if (!selfAllowed && !proxyMove) return { ok: false, error: '真人角色不接受世界移动（在线只能本人动；离线可由相公召见代演或回家）' };
   }
 
   // 刚被主人请走的人：几个时辰内不许自己回来（送客本人除外）
   try {
     const aw = a.awayUntil;
-    const summonBypass = /叫到跟前|厅上候令|听命往某处|都到议事厅|随行|领路|同行/.test(String(note || ''));
+    const summonBypass = SUMMON_NOTE_RE.test(String(note || '')) || /随行|领路|同行/.test(String(note || ''));
     if (aw && !String(note || '').includes('送客') && !summonBypass) {
       const day = Number(world.clock?.day) || 1;
       const hour = Number(world.clock?.hour) || 0;
