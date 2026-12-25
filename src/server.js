@@ -2340,17 +2340,28 @@ const server = http.createServer(async (req, res) => {
               }
 
               if (candidates.length > 0) {
-                // 3. 智能权重择选迎候发言人：正妻 > 侧室 > 贴身丫鬟 > 掌柜/大厨/账房 > 伙计 > 宾客
+                // 3. 智能权重择选迎候发言人：刚发来密信邀约者(200) > 正妻 > 皇室公主妃嫔 > 侧室/慕名红颜 > 丫鬟 > 掌柜 > 伙计
+                const recentLetterSenderIds = new Set(
+                  (Array.isArray(after.correspondence) ? after.correspondence : [])
+                    .filter((c) => c && c.status === 'pending' && c.fromId)
+                    .slice(-8)
+                    .map((c) => c.fromId)
+                );
                 candidates.sort((a, b) => {
                   const score = (x) => {
                     const r = String(x.role || '');
                     const n = String(x.name || '');
-                    if (x.id === 'waner' || /正妻|大娘子/.test(r)) return 100;
-                    if (x.id === 'yunnia' || /二房|如夫人/.test(r)) return 90;
-                    if (x.id === 'xiaocui' || /丫鬟/.test(r)) return 80;
-                    if (/侧室|崔婉宁/.test(r) || /婉宁/.test(n)) return 85;
-                    if (/掌柜|账房|大厨|管事|头领|罗叔/.test(r) || /满仓|有财|何顺/.test(n)) return 75;
-                    if (/伙计|跑堂|小二|小厮/.test(r)) return 60;
+                    if (recentLetterSenderIds.has(x.id)) return 200;
+                    if (x.id === 'waner' || /正妻|大娘子/.test(r)) return 120;
+                    if (x.id === 'emperor') return 118;
+                    if (x.royal || /皇后|贵妃|淑妃|德妃|兰嫔|美人|公主/.test(r)) return 115;
+                    if (x.id === 'yunnia' || /平妻|二房|如夫人/.test(r)) return 105;
+                    if (x.origin === 'admirer' || /少奶奶|少夫人|千金|才女|琴师|医女|娘子/.test(r)) return 100;
+                    if (/侧室|崔婉宁/.test(r) || /婉宁/.test(n)) return 95;
+                    if (x.id === 'xiaocui' || /丫鬟|宫女/.test(r)) return 70;
+                    if (/太监|公公/.test(r)) return 65;
+                    if (/掌柜|账房|大厨|管事|头领|罗叔/.test(r) || /满仓|有财|何顺/.test(n)) return 60;
+                    if (/伙计|跑堂|小二|小厮/.test(r)) return 45;
                     return 50;
                   };
                   return score(b) - score(a);
@@ -2365,14 +2376,28 @@ const server = http.createServer(async (req, res) => {
                   greet = greeter.id === 'waner'
                     ? '夫君回府了？快进正房内寝来暖暖身子，妾身备了热茶。'
                     : (greeter.id === 'xiaocui' ? '掌柜的回府啦！奴婢这就去正房打帘备温水！' : '相公回府了？快进正房内寝歇歇脚。');
+                } else if (greeter.id === 'emperor') {
+                  greet = '爱卿来了，免礼平身，快赐座看茶，朕正有要事与你商议。';
+                } else if (/皇后/.test(r)) {
+                  greet = '王太保远来辛苦，快请殿内奉茶，本宫正有话想问你。';
+                } else if (/贵妃|淑妃|德妃|兰嫔|美人|妃|嫔/.test(r)) {
+                  greet = `（${n}见你进来，眼波盈盈一亮，连忙轻掩珠帘屏退左右）“太保大人可算来了……外头耳目多，快随妾身入内暖阁坐下说话。”`;
+                } else if (/公主/.test(r)) {
+                  greet = `（${n}眼前一亮，含笑起身迎上前）“王大帅总算来了！本宫已备下香茗与点心，快请落座。”`;
                 } else if (greeter.id === 'waner' || /正妻|大娘子/.test(r)) {
                   greet = '夫君回来了。外头风大，快进屋暖暖身子，小翠，快给相公奉上热茶。';
                 } else if (greeter.id === 'yunnia' || /二房|如夫人/.test(r)) {
                   greet = '相公回来了！芸娘方才刚沏好紫阳山的新茶，还热着呢，相公快尝尝。';
                 } else if (/侧室|崔婉宁/.test(r) || /婉宁/.test(n)) {
                   greet = '相公回府了，妾身给相公请安，相公快进屋用茶。';
+                } else if (greeter.origin === 'admirer' || /少奶奶|少夫人|千金|才女|琴师|医女|绣坊/.test(r)) {
+                  greet = `（${n}盈盈起身敛衽一福，双颊微绯）“王大人可算来了，奴家在此候您多时了，快请雅座入内用茶。”`;
                 } else if (greeter.id === 'xiaocui' || /丫鬟/.test(r)) {
                   greet = '掌柜的回来啦！奴婢这就给掌柜的添热炭、沏香茶！';
+                } else if (/宫女/.test(r)) {
+                  greet = `奴婢给太保大人请安！主子正在暖阁里候着您呢，奴婢这就退下守门。`;
+                } else if (/太监|公公/.test(r)) {
+                  greet = `哟，太保大人驾到！奴才给您请安了，里头主子正念叨您呢！`;
                 } else if (/掌柜|钱满仓/.test(r) || /满仓/.test(n)) {
                   greet = '东家您来了！快请雅阁上坐，小的这就张罗最新鲜的水席与明前！';
                 } else if (/大厨|何顺/.test(r) || /何顺/.test(n)) {
@@ -2384,18 +2409,14 @@ const server = http.createServer(async (req, res) => {
                 } else if (/紫嫣|刘文霞|老板娘/.test(n) || /紫嫣|刘文霞/.test(r)) {
                   greet = '郎君可算舍得来看奴家了，快请进，奴家正念着你呢。';
                 } else {
-                  greet = `${n}上前作揖迎道：“东家您来了，快请坐。”`;
+                  greet = `${n}上前见礼道：“太保大人大驾光临，有失远迎，快请上座！”`;
                 }
 
                 activeGreeter = greeter;
                 activeGreetText = greet;
-
-                // 迎候台词送入推送事件
-                queueProactive(after, {
-                  to: actorId, speaker: greeter.name, actorId: greeter.id,
-                  placeId: me2.location, place: placeName2, reason: 'arrival',
-                  text: greet, fallback: greet, force: true, kind: 'report', privacy: 'public',
-                });
+                // 锁定当前对话正主为迎候佳人/要员，防止后续发话被旁人抢话
+                after.chatPartners = after.chatPartners || {};
+                after.chatPartners[actorId] = greeter.id;
                 after.flags.lastArrivalAt[actorId] = Date.now();
               }
             }

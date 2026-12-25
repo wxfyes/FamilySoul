@@ -33,25 +33,91 @@ export function ensureImperialHarem(world) {
     },
     palace_yikun: {
       id: 'palace_yikun',
-      name: '紫禁城·翊坤宫（六宫妃嫔苑）',
+      name: '紫禁城·翊坤宫（宸贵妃寝殿）',
+      parent: null,
+      city: '京城',
+      kind: '贵妃寝宫',
+      use: 'private_room',
+      access: 'family_private',
+      exits: ['palace_kunning', 'palace_garden', 'palace_chengqian'],
+      desc: '雕梁画栋、暖香袭人的贵妃专属华殿，宸贵妃柳如眉居于东暖阁，珠帘深重、春色暗涌。',
+    },
+    palace_chengqian: {
+      id: 'palace_chengqian',
+      name: '紫禁城·承乾宫（淑妃暖阁）',
+      parent: null,
+      city: '京城',
+      kind: '淑妃寝宫',
+      use: 'private_room',
+      access: 'family_private',
+      exits: ['palace_yikun', 'palace_garden'],
+      desc: '江南园林式样的幽静偏殿，淑妃苏凝香独居于此，案头常备明前碧螺春与江南诗集。',
+    },
+    palace_zhongcui: {
+      id: 'palace_zhongcui',
+      name: '紫禁城·钟粹宫（梅美人暖阁）',
       parent: null,
       city: '京城',
       kind: '妃嫔寝宫',
       use: 'private_room',
       access: 'family_private',
-      exits: ['palace_kunning', 'palace_garden', 'palace_chuxiu'],
-      desc: '雕梁画栋、暖香袭人的后宫华殿，宸贵妃、淑妃、梅美人等绝色嫔妃居于东西暖阁，帘影深重、春色暗涌。',
+      exits: ['palace_garden', 'palace_yikun'],
+      desc: '深宫一隅清幽暖阁，红梅绕窗，梅美人秦嫣然独居其间，罗帐暖香、最宜月下私会。',
+    },
+    palace_kunning_west: {
+      id: 'palace_kunning_west',
+      name: '紫禁城·坤宁宫西配殿（德妃居）',
+      parent: null,
+      city: '京城',
+      kind: '德妃寝宫',
+      use: 'private_room',
+      access: 'family_private',
+      exits: ['palace_kunning', 'palace_garden'],
+      desc: '坤宁宫西侧清爽配殿，壁悬宝剑舆图，将门出身的德妃谢清晏独居于此。',
     },
     palace_chuxiu: {
       id: 'palace_chuxiu',
-      name: '紫禁城·储秀宫（皇室公主苑）',
+      name: '紫禁城·储秀宫（昭阳长公主殿）',
+      parent: null,
+      city: '京城',
+      kind: '长公主寝宫',
+      use: 'private_room',
+      access: 'family_private',
+      exits: ['palace_yikun', 'palace_changle', 'palace_garden', 'palace_chuxiu_west'],
+      desc: '紫禁城西六宫最华贵之殿，昭阳长公主萧明月独居正殿，案上常摆珍珑棋局。',
+    },
+    palace_chuxiu_west: {
+      id: 'palace_chuxiu_west',
+      name: '紫禁城·储秀宫西阁（兰嫔居）',
+      parent: null,
+      city: '京城',
+      kind: '妃嫔寝宫',
+      use: 'private_room',
+      access: 'family_private',
+      exits: ['palace_chuxiu', 'palace_garden'],
+      desc: '储秀宫西翼幽静小阁，书卷琴瑟满案，兰嫔陆挽月独居于此写诗候人。',
+    },
+    palace_yonghe: {
+      id: 'palace_yonghe',
+      name: '紫禁城·永和宫（永宁公主寝宫）',
       parent: null,
       city: '京城',
       kind: '公主寝宫',
       use: 'private_room',
       access: 'family_private',
-      exits: ['palace_yikun', 'palace_changle', 'palace_garden'],
-      desc: '紫禁城西六宫最灵秀之殿，庭院海棠梨花交映，昭阳长公主、永宁公主与兰嫔居于此，丝竹诗画常闻。',
+      exits: ['palace_garden', 'palace_chuxiu'],
+      desc: '庭植海棠、挂着彩绸秋千的明媚宫院，天子最宠爱的小皇妹永宁公主萧念瑶独居于此。',
+    },
+    palace_jingren: {
+      id: 'palace_jingren',
+      name: '紫禁城·景仁宫（安乐公主琴殿）',
+      parent: null,
+      city: '京城',
+      kind: '公主寝宫',
+      use: 'private_room',
+      access: 'family_private',
+      exits: ['palace_changle', 'palace_garden'],
+      desc: '清雅静谧的东六宫殿宇，松风竹韵绕轩，安乐公主萧晚棠独居此殿抚琴作画。',
     },
     palace_donggong: {
       id: 'palace_donggong',
@@ -81,11 +147,14 @@ export function ensureImperialHarem(world) {
     if (!world.places[pid]) {
       world.places[pid] = pl;
       placesAdded++;
+    } else {
+      world.places[pid].name = pl.name;
+      world.places[pid].desc = pl.desc;
     }
   }
   // 联通御花园出口到后宫各殿
   if (world.places.palace_garden && Array.isArray(world.places.palace_garden.exits)) {
-    for (const ex of ['palace_qianqing', 'palace_changle', 'palace_kunning', 'palace_yikun', 'palace_chuxiu', 'palace_donggong']) {
+    for (const ex of ['palace_qianqing', 'palace_changle', 'palace_kunning', 'palace_yikun', 'palace_chengqian', 'palace_zhongcui', 'palace_kunning_west', 'palace_chuxiu', 'palace_chuxiu_west', 'palace_yonghe', 'palace_jingren', 'palace_donggong']) {
       if (world.places[ex] && !world.places.palace_garden.exits.includes(ex)) {
         world.places.palace_garden.exits.push(ex);
       }
@@ -208,8 +277,8 @@ export function ensureImperialHarem(world) {
       noble: true,
       marital: 'unmarried',
       city: '京城',
-      location: 'palace_chuxiu',
-      home: 'palace_chuxiu',
+      location: 'palace_yonghe',
+      home: 'palace_yonghe',
       faction: 'court',
       alias: ['永宁公主', '念瑶公主', '小公主', '萧念瑶'],
       family: { brother: 'emperor' },
@@ -217,9 +286,9 @@ export function ensureImperialHarem(world) {
       relations: { husband: { trust: 76, desire: 52, fear: 0, grievance: 0, favor: 80 } },
       schedule: [
         { at: 8, do: '在御花园追蝶荡秋千', place: 'palace_garden' },
-        { at: 11, do: '往长乐宫缠着姐姐萧清欢说悄悄话', place: 'palace_changle' },
-        { at: 15, do: '在储秀宫翻看江南水师剿匪传记', place: 'palace_chuxiu' },
-        { at: 19, do: '回储秀宫吃桂花糕念叨王大帅', place: 'palace_chuxiu' },
+        { at: 11, do: '回永和宫翻看江南水师剿匪传记', place: 'palace_yonghe' },
+        { at: 15, do: '在永和宫海棠花下练字念叨王大帅', place: 'palace_yonghe' },
+        { at: 19, do: '回永和宫吃桂花糕', place: 'palace_yonghe' },
       ],
     },
     {
@@ -234,17 +303,17 @@ export function ensureImperialHarem(world) {
       noble: true,
       marital: 'unmarried',
       city: '京城',
-      location: 'palace_changle',
-      home: 'palace_changle',
+      location: 'palace_jingren',
+      home: 'palace_jingren',
       faction: 'court',
       alias: ['安乐公主', '晚棠公主', '萧晚棠'],
       family: { brother: 'emperor' },
       desc: '性情最温婉柔顺的皇妹，眉目如画、善弹焦尾古琴，说话轻声细语，心底深爱能庇护她一世安稳的英武男子，暗中仰慕王甯已久。',
       relations: { husband: { trust: 70, desire: 45, fear: 0, grievance: 0, favor: 74 } },
       schedule: [
-        { at: 9, do: '在长乐宫偏殿抚琴写诗', place: 'palace_changle' },
+        { at: 9, do: '在景仁宫抚琴写诗', place: 'palace_jingren' },
         { at: 14, do: '在御花园临水亭抄经赏花', place: 'palace_garden' },
-        { at: 18, do: '回长乐宫刺绣香囊', place: 'palace_changle' },
+        { at: 18, do: '回景仁宫刺绣香囊', place: 'palace_jingren' },
       ],
     },
 
@@ -312,16 +381,16 @@ export function ensureImperialHarem(world) {
       marital: 'married',
       spouse: 'emperor',
       city: '京城',
-      location: 'palace_yikun',
-      home: 'palace_yikun',
+      location: 'palace_chengqian',
+      home: 'palace_chengqian',
       faction: 'court',
       alias: ['淑妃', '淑妃娘娘', '苏淑妃', '苏凝香'],
       desc: '江南苏州选秀入宫的绝美妃子，温婉如水、嗓音软糯。常年思念江南水乡，在深宫中听闻同乡水陆提督王甯威震京师，倍感亲切依赖，常悄悄托人传信请太保叙说江南旧事。',
       relations: { husband: { trust: 72, desire: 56, fear: 0, grievance: 0, favor: 75 } },
       schedule: [
-        { at: 9, do: '在翊坤宫西阁冲泡江南碧螺春', place: 'palace_yikun' },
+        { at: 9, do: '在承乾宫暖阁冲泡江南碧螺春', place: 'palace_chengqian' },
         { at: 14, do: '在御花园湖畔赏莲思乡', place: 'palace_garden' },
-        { at: 19, do: '回翊坤宫灯下刺绣', place: 'palace_yikun' },
+        { at: 19, do: '回承乾宫灯下刺绣', place: 'palace_chengqian' },
       ],
     },
     {
@@ -337,16 +406,16 @@ export function ensureImperialHarem(world) {
       marital: 'married',
       spouse: 'emperor',
       city: '京城',
-      location: 'palace_kunning',
-      home: 'palace_kunning',
+      location: 'palace_kunning_west',
+      home: 'palace_kunning_west',
       faction: 'court',
       alias: ['德妃', '德妃娘娘', '谢德妃', '谢清晏'],
       desc: '边关将门谢氏之女，高挑明丽、性情爽利大方，最看不惯文官酸腐，独独倾心沙场立功的武将男儿，对王甯满怀敬仰与隐秘情愫。',
       relations: { husband: { trust: 70, desire: 48, fear: 0, grievance: 0, favor: 72 } },
       schedule: [
-        { at: 8, do: '在坤宁宫协理六宫事务', place: 'palace_kunning' },
+        { at: 8, do: '在坤宁宫西配殿习字理账', place: 'palace_kunning_west' },
         { at: 15, do: '在御花园松林下舞剑散心', place: 'palace_garden' },
-        { at: 19, do: '回坤宁宫西配殿歇息', place: 'palace_kunning' },
+        { at: 19, do: '回坤宁宫西配殿歇息', place: 'palace_kunning_west' },
       ],
     },
     {
@@ -362,16 +431,16 @@ export function ensureImperialHarem(world) {
       marital: 'married',
       spouse: 'emperor',
       city: '京城',
-      location: 'palace_chuxiu',
-      home: 'palace_chuxiu',
+      location: 'palace_chuxiu_west',
+      home: 'palace_chuxiu_west',
       faction: 'court',
       alias: ['兰嫔', '兰嫔娘娘', '陆挽月'],
       desc: '入宫两年却难见圣颜的娇柔才女，肌肤胜雪、眉带轻愁。偶遇权势熏天的太子太保后顿生倾慕，渴望被真男子怜惜疼爱。',
       relations: { husband: { trust: 68, desire: 58, fear: 0, grievance: 0, favor: 74 } },
       schedule: [
-        { at: 10, do: '在储秀宫偏殿作诗抚琴', place: 'palace_chuxiu' },
+        { at: 10, do: '在储秀宫西阁作诗抚琴', place: 'palace_chuxiu_west' },
         { at: 16, do: '在御花园曲桥边独坐叹春', place: 'palace_garden' },
-        { at: 20, do: '回储秀宫偏殿剪烛写笺', place: 'palace_chuxiu' },
+        { at: 20, do: '回储秀宫西阁剪烛写笺', place: 'palace_chuxiu_west' },
       ],
     },
     {
@@ -387,16 +456,16 @@ export function ensureImperialHarem(world) {
       marital: 'married',
       spouse: 'emperor',
       city: '京城',
-      location: 'palace_yikun',
-      home: 'palace_yikun',
+      location: 'palace_zhongcui',
+      home: 'palace_zhongcui',
       faction: 'court',
       alias: ['梅美人', '秦美人', '秦嫣然'],
       desc: '出身乐籍选入后宫的媚骨尤物，生性大胆泼辣、风情万种，不甘在冷宫般的深院虚度青春，见太子太保英俊多金又手握重兵，屡次敢托小太监暗塞露骨香笺邀太保月下幽会！',
       relations: { husband: { trust: 72, desire: 70, fear: 0, grievance: 0, favor: 80 } },
       schedule: [
-        { at: 10, do: '在翊坤宫偏殿轻歌曼舞', place: 'palace_yikun' },
+        { at: 10, do: '在钟粹宫暖阁轻歌曼舞', place: 'palace_zhongcui' },
         { at: 16, do: '在御花园花荫下翘首盼太保', place: 'palace_garden' },
-        { at: 21, do: '在御花园假山幽径月下候约', place: 'palace_garden' },
+        { at: 21, do: '在钟粹宫暖阁红烛独酌候约', place: 'palace_zhongcui' },
       ],
     },
 
@@ -452,15 +521,15 @@ export function ensureImperialHarem(world) {
       gender: 'male',
       age: 19,
       city: '京城',
-      location: 'palace_yikun',
+      location: 'palace_neiwufu',
       home: 'palace_neiwufu',
       faction: 'court',
       alias: ['小春子', '小太监'],
       desc: '腿脚麻利机灵的翊坤宫小太监，收了银子嘴严得很，常替宫里娘娘与公主暗中给太子太保传递香笺密信。',
       relations: { husband: { trust: 85, desire: 0, fear: 20, grievance: 0, favor: 85 } },
       schedule: [
-        { at: 9, do: '在翊坤宫外听差跑腿', place: 'palace_yikun' },
-        { at: 15, do: '在御花园帮娘娘放风递信', place: 'palace_garden' },
+        { at: 9, do: '在司礼监尚宫局听差跑腿', place: 'palace_neiwufu' },
+        { at: 15, do: '在午门外帮娘娘放风递信', place: 'palace_meridian_gate' },
         { at: 20, do: '回司礼监歇息', place: 'palace_neiwufu' },
       ],
     },
@@ -473,16 +542,16 @@ export function ensureImperialHarem(world) {
       gender: 'female',
       age: 20,
       city: '京城',
-      location: 'palace_changle',
-      home: 'palace_changle',
+      location: 'palace_neiwufu',
+      home: 'palace_neiwufu',
       faction: 'court',
       marital: 'unmarried',
       desc: '嘉宁公主萧清欢的贴身掌事宫女，秀气端庄、知书达理，暗中对王大帅也颇有好感。',
       relations: { husband: { trust: 74, desire: 35, fear: 0, grievance: 0, favor: 74 } },
       schedule: [
-        { at: 8, do: '在长乐宫伺候公主梳妆', place: 'palace_changle' },
-        { at: 14, do: '在御花园陪公主游赏', place: 'palace_garden' },
-        { at: 19, do: '回长乐宫掌灯侍茶', place: 'palace_changle' },
+        { at: 8, do: '在尚宫局领香茶点心', place: 'palace_neiwufu' },
+        { at: 14, do: '在御花园偏亭守候', place: 'palace_garden' },
+        { at: 19, do: '回尚宫局值房歇息', place: 'palace_neiwufu' },
       ],
     },
     {
@@ -494,16 +563,16 @@ export function ensureImperialHarem(world) {
       gender: 'female',
       age: 21,
       city: '京城',
-      location: 'palace_kunning',
-      home: 'palace_kunning',
+      location: 'palace_neiwufu',
+      home: 'palace_neiwufu',
       faction: 'court',
       marital: 'unmarried',
       desc: '皇后娘娘身边的贴身女官，容貌清丽、办事沉稳周密。',
       relations: { husband: { trust: 70, desire: 30, fear: 0, grievance: 0, favor: 70 } },
       schedule: [
-        { at: 8, do: '在坤宁宫伺候中宫', place: 'palace_kunning' },
-        { at: 15, do: '往尚宫局核对织造用度', place: 'palace_neiwufu' },
-        { at: 19, do: '回坤宁宫当值', place: 'palace_kunning' },
+        { at: 8, do: '在尚宫局核对六宫织造', place: 'palace_neiwufu' },
+        { at: 15, do: '在午门收发内廷贴子', place: 'palace_meridian_gate' },
+        { at: 19, do: '回尚宫局当值', place: 'palace_neiwufu' },
       ],
     },
     {
@@ -515,16 +584,16 @@ export function ensureImperialHarem(world) {
       gender: 'female',
       age: 19,
       city: '京城',
-      location: 'palace_yikun',
-      home: 'palace_yikun',
+      location: 'palace_neiwufu',
+      home: 'palace_neiwufu',
       faction: 'court',
       marital: 'unmarried',
-      desc: '宸贵妃的心腹贴身宫女，眉眼俏丽、机敏过人，深知娘娘心思，常负责替主子悄悄给王太保递密信并守门望风。',
+      desc: '宸贵妃的心腹贴身宫女，眉眼俏丽、机敏过人，深知娘娘心思，常负责替主子悄悄给王太保递密信并在宫外守门望风。',
       relations: { husband: { trust: 76, desire: 42, fear: 0, grievance: 0, favor: 78 } },
       schedule: [
-        { at: 9, do: '在翊坤宫伺候贵妃薰香', place: 'palace_yikun' },
-        { at: 15, do: '在御花园替娘娘望风递信', place: 'palace_garden' },
-        { at: 20, do: '回翊坤宫值夜', place: 'palace_yikun' },
+        { at: 9, do: '在尚宫局取薰香秘药', place: 'palace_neiwufu' },
+        { at: 15, do: '在御花园外替娘娘望风递信', place: 'palace_garden' },
+        { at: 20, do: '回尚宫局值夜', place: 'palace_neiwufu' },
       ],
     },
   ];
@@ -535,6 +604,12 @@ export function ensureImperialHarem(world) {
       actorsAdded++;
     } else {
       const cur = world.actors[spec.id];
+      // 分宫独居迁移：若之前合挤在旧大殿（如翊坤宫/储秀宫/坤宁宫/长乐宫）且非相公刚领走入府，迁移至各自独立寝殿
+      if (!cur.household && cur.home !== spec.home && ['palace_yikun', 'palace_chuxiu', 'palace_kunning', 'palace_changle'].includes(cur.home)) {
+        cur.home = spec.home;
+        cur.location = spec.location;
+        cur.schedule = spec.schedule;
+      }
       if (!cur.location || !world.places?.[cur.location]) cur.location = spec.location;
       if (!cur.home || !world.places?.[cur.home]) cur.home = spec.home;
       if (!Array.isArray(cur.schedule) || cur.schedule.length === 0) cur.schedule = spec.schedule;
