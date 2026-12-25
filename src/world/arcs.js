@@ -212,6 +212,7 @@ export function ensureArcs(world) {
       };
     }
   }
+  reconcileArcsWithWorld(world);
   return world.arcs;
 }
 

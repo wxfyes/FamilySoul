@@ -13,6 +13,7 @@ import { syncAutoChronicle } from './auto-chronicle.js';
 import { ensureCorruptOfficials } from './justice.js';
 import { purifyWorldBeauties } from './admirer.js';
 import { reconcileArcsWithWorld } from './arcs.js';
+import { fallbackName } from './migration.js';
 /**
  * 世界自愈 —— 不靠人管，账本坏了它自己修
  *
