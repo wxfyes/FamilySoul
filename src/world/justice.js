@@ -50,16 +50,16 @@ export const CORE_PURGE_IDS = [
   'cuiyuanli',      // 当朝首辅大学士（崔党总魁首）
 ];
 
-/** 抄家私产估值基准（两） */
+/** 抄家私产估值基准（两，一品首辅/六部尚书按国家巨贪尺度，抄倒崔党可真实充盈国库） */
 const ESTATE_VALUE_MAP = {
-  cuiyuanli: 12000,
-  peijingzhi: 4800,
-  luchengye: 5200,
-  songyannian: 4500,
-  zhou_chengzong: 3600,
-  qian_shouren: 2800,
-  ma_zhenbang: 2200,
-  suike: 1800,
+  cuiyuanli: 350000,
+  luchengye: 180000,
+  peijingzhi: 150000,
+  songyannian: 110000,
+  suike: 100000,
+  zhou_chengzong: 85000,
+  qian_shouren: 75000,
+  ma_zhenbang: 60000,
 };
 
 function ensureCapitalPrisonPlace(world) {

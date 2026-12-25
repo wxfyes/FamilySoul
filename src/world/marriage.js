@@ -69,7 +69,7 @@ export const PROTECTED_FEMALES = new Set([
  */
 export function isProtectedFemale(world, a) {
   if (!a) return false;
-  if (PROTECTED_FEMALES.has(a.id) || a.royal || a.id === 'princess_jianing') return true;
+  if (PROTECTED_FEMALES.has(a.id) || a.royal || a.id === 'princess_jianing' || a.origin === 'admirer') return true;
   const nm = String(a.name || '');
   if (/沈婉儿|林芸娘|崔婉宁|杨采儿|紫嫣|刘文霞|小翠|萧清欢/.test(nm)) return true;
   if (a.household === true || a.spouse === 'husband') return true;

@@ -12,6 +12,7 @@ import { pruneForeignRooms, settleItinerants, buildPremises, buildCourts } from 
 import { roomForHour } from '../world/room-life.js';
 import { peek, buildMorningReport, refreshPropertyIncomes, queueProactive, fastForwardDays } from '../world/clock.js';
 import { formatPregnancy, pregnancyStageInfo } from '../world/pregnancy.js';
+import { FISCAL_CATALOG, computeFiscalProjection, applyFiscalPolicy, donateToTreasury } from '../world/treasury-reform.js';
 import { detectDrift, collectDrifters, buildDriftPrompt, applyPlacements } from '../world/society.js';
 import { readRecentEvents, shichenOf, saveState, worldDate, loadState } from '../world/state.js';
 import { buildStateSummary } from '../world/summarize.js';
@@ -120,6 +121,56 @@ export async function handleAdminRoutes(req, res, ctx) {
       const resSkip = fastForwardDays(world, days, { events: evs });
       saveState(DATA_DIR, world);
       return sendJson(res, 200, resSkip);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
+  }
+
+  // 治国度支：查询财政现状、国策目录与实时考评 GET /api/admin/fiscal
+  if (req.method === 'GET' && pathname === '/api/admin/fiscal') {
+    try {
+      const member = resolveMember(req, url);
+      if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效' });
+      const world = loadState(DATA_DIR);
+      const projection = computeFiscalProjection(world);
+      return sendJson(res, 200, {
+        ok: true,
+        projection,
+        catalog: FISCAL_CATALOG,
+        husbandSilver: Number(world.assets?.silver) || 0,
+        day: Number(world.clock?.day) || 1,
+        decrees: (world.court?.decrees || []).slice(-10).reverse(),
+      });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
+  }
+
+  // 治国度支：颁布/调整国策 POST /api/admin/fiscal/apply
+  if (req.method === 'POST' && pathname === '/api/admin/fiscal/apply') {
+    try {
+      const body = await parseJsonBody(req, 16 * 1024);
+      const member = resolveMember(req, url);
+      if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效' });
+      const world = loadState(DATA_DIR);
+      const r = applyFiscalPolicy(world, body || {}, { by: member.actor || 'husband' });
+      saveState(DATA_DIR, world);
+      return sendJson(res, 200, r);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
+  }
+
+  // 治国度支：太保私产报效输饷救国库 POST /api/admin/fiscal/donate
+  if (req.method === 'POST' && pathname === '/api/admin/fiscal/donate') {
+    try {
+      const body = await parseJsonBody(req, 8 * 1024);
+      const member = resolveMember(req, url);
+      if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效' });
+      const world = loadState(DATA_DIR);
+      const r = donateToTreasury(world, body?.amount, { by: member.actor || 'husband' });
+      if (r.ok) saveState(DATA_DIR, world);
+      return sendJson(res, r.ok ? 200 : 400, r);
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: err.message });
     }

@@ -29,6 +29,8 @@ import { runMigration, settleMigrants } from './migration.js';
 import { evictTrespassers } from './dwelling.js';
 import { roomForHour, routineFor } from './room-life.js';
 import { formatPregnancy, buildWanerCareText } from './pregnancy.js';
+import { computeFiscalProjection, applyDailyFiscalConsequences } from './treasury-reform.js';
+import { pickProactiveAdmirerLetter } from './admirer.js';
 import { advanceWorldTick } from './tick.js';
 import { reconcileMoney } from './ledger.js';
 import { pruneForeignRooms, buildPremises, buildCourts, settleItinerants } from './residence.js';
@@ -1192,62 +1194,33 @@ function runTreasury(world, events) {
   world.court = world.court || {};
   const tr = world.court.treasury = world.court.treasury || { silver: 1200000, grain: 800, lastIncome: 0, lastExpense: 0 };
 
-  // 收：城税 + 商税 + 关税（朝廷的城才上缴）
-  let income = 0;
-  let tariffCities = 0;
-  let tradeTax = 0;
-  for (const ct of Object.values(world.cities || {})) {
-    if (!ct) continue;
-    const courtOwned = !ct.owner || ct.owner === 'court';
-    if (!courtOwned) continue;
-    const rawTax = Number(ct.tax);
-    const tax = Math.max(0, Math.min(50, Number.isFinite(rawTax) ? rawTax : 10));
-    income += Math.round(((Number(ct.wealth) || 30) * tax) / 100 / 3 * 100) / 100;
-
-    // 商税：市面上做买卖抽的厘金（税基薄，但城多）
-    const wealth = Number(ct.wealth) || 30;
-    tradeTax += wealth * 0.02;
-
-    // 关税：靠水有码头的城，才有过税可抽
-    if (ct.port === true) tariffCities += 1;
-  }
-  tradeTax = Math.round(tradeTax * 100) / 100;
-  const tariff = Math.round(tariffCities * 3 * 100) / 100;
-  income = Math.round((income + tradeTax + tariff) * 100) / 100;
-  // 支：官俸 + 军饷
-  const offices = Object.values(world.court.offices || {}).filter((o) => o && o.holder && !o.vacant);
-  const salary = offices.length * 1.5;
-  const mil = world.military || {};
-  const pay = ((Number(mil.army) || 0) + (Number(mil.militia) || 0) * 0.5) / 100 * 2;
-  const expense = Math.round((salary + pay) * 100) / 100;
-
   // 国家尺度：朝廷的银库以"国库两"计（民间 1 两 = 国库 100 两）
   const K = 100;
-  const grossIncome = Math.round(income * K * 100) / 100;
-  const salaryPay = Math.round(expense * K * 100) / 100;
+  const proj = computeFiscalProjection(world);
+  const grossIncome = proj.grossIncome;
+  const salaryPay = proj.salary;
+  const defenseBase = proj.defense;
+  const riverMaintenance = proj.river;
+  const routineExpense = proj.routineExpense;
+  const skimRate = proj.skimRate;
+  const skim = proj.skim;
 
-  // 刚性支出（国库两）：防务营兵水师、运河河工与驿传岁修
-  const defenseBase = 5500;
-  const riverMaintenance = 2800;
-  const routineExpense = Math.round((salaryPay + defenseBase + riverMaintenance) * 100) / 100;
-
-  // 制度性损耗：火耗、漂没、截留、层层盘剥（国库越大、衙门越松，漏得越多）
-  const courtPressure = Number(world.flags?.courtPressure) || 0;
-  const skimRate = Math.min(0.35, 0.06 + courtPressure / 400 + (Number(world.flags?.courtBankrupt) ? 0.05 : 0));
-  const skim = Math.round(grossIncome * skimRate * 100) / 100;
+  // 真实治国因果后果落地（税负过重推高民怨、克扣河工易致决堤、开海无军费遭海盗）
+  applyDailyFiscalConsequences(world, proj, events);
 
   tr.silver = Math.round(((Number(tr.silver) || 0) + grossIncome - skim - routineExpense) * 100) / 100;
   tr.lastIncome = grossIncome;
   tr.lastExpense = Math.round((routineExpense + skim) * 100) / 100;
   tr.detail = {
-    cityTax: Math.round((income - tradeTax - tariff) * K * 100) / 100,
-    tradeTax: Math.round(tradeTax * K * 100) / 100,
-    tariff: Math.round(tariff * K * 100) / 100,
+    cityTax: proj.cityTax,
+    tradeTax: proj.tradeTax,
+    tariff: proj.tariff,
+    saltTax: proj.saltTax,
     salary: salaryPay,
     defense: defenseBase,
     river: riverMaintenance,
     skim,
-    skimRate: Math.round(skimRate * 1000) / 1000,
+    skimRate,
   };
 
   // 贪墨：截留的一部分进了官员自己的口袋（国库漏多少，官就肥多少）
@@ -1276,8 +1249,8 @@ function runTreasury(world, events) {
         tr.lastExpense = Math.round((Number(tr.lastExpense) + reliefDemand) * 100) / 100;
         tr.detail.relief = reliefDemand;
 
-        // 巨款层层漂没：七成半进了官员私囊（按官数分润，换算回民间两）
-        const skimmedRelief = reliefDemand * 0.75;
+        // 赈灾漂没率随考成法动态变化（旧制 75%，推行考成法肃贪后骤降至 12%）
+        const skimmedRelief = reliefDemand * (proj.reliefGraftRate ?? 0.75);
         const holders = Object.values(world.court?.offices || {})
           .filter((o) => o && o.holder && !o.vacant)
           .map((o) => world.actors?.[o.holder])
@@ -2833,6 +2806,15 @@ export function dispatchNaturalProactive(world, now = Date.now()) {
     },
   ];
 
+  // 7. 慕名倾心：待字闺秀才女与深闺/遇难有夫之妇主动投递香笺求见（按声望与同城自动匹配并在雅室候驾）
+  try {
+    const admirerMail = pickProactiveAdmirerLetter(world);
+    if (admirerMail) {
+      // 插到轮盘前列，确保红颜主动仰慕信能真实送达相公
+      pool.unshift(admirerMail);
+    }
+  } catch { /* 忽略 */ }
+
   // 🛡️ 在场绝对排他铁律：严禁当面当场、就在身旁同处一室的人还搞“飞鸽传书/递信”！
   const husLoc = world.actors?.husband?.location || 'husband_room';
   const husPlaceName = world.places?.[husLoc]?.name || husLoc;
@@ -2921,8 +2903,10 @@ export function fastForwardDays(world, daysInput = 10, { events = [] } = {}) {
   const days = Math.max(1, Math.min(60, Math.floor(Number(daysInput) || 10)));
   world.clock = world.clock || { day: 1, hour: 8 };
   const startDay = Number(world.clock.day) || 1;
+  const startTreasury = Number(world.court?.treasury?.silver) || 0;
   let totalIncome = 0;
   const births = [];
+  const fiscalAlerts = [];
   const beforeActors = new Set(Object.keys(world.actors || {}));
 
   for (let i = 0; i < days; i++) {
@@ -2940,9 +2924,13 @@ export function fastForwardDays(world, daysInput = 10, { events = [] } = {}) {
     }
     const dayEvs = [];
     runLifecycle(world, dayEvs, () => {});
+    runTreasury(world, dayEvs);
     for (const ev of dayEvs) {
       events.push(ev);
       if (ev?.action === 'birth') births.push(ev.payload?.text || '后宅添丁');
+      if (ev?.action === 'disaster' || ev?.action === 'pirate_raid' || ev?.action === 'relief_short') {
+        fiscalAlerts.push(`第${world.clock.day}日：${ev.payload?.text || ev.action}`);
+      }
     }
     // 按日结算相公自有正常营运产业日收益
     const props = Array.isArray(world.assets?.properties) ? world.assets.properties : [];
@@ -2981,6 +2969,10 @@ export function fastForwardDays(world, daysInput = 10, { events = [] } = {}) {
     .filter((a) => a?.pregnancy && !a.pregnancy.born)
     .map((a) => `${a.name}：${formatPregnancy(a.pregnancy.days)}`);
 
+  const endTreasury = Number(world.court?.treasury?.silver) || 0;
+  const treasuryDelta = Math.round((endTreasury - startTreasury) * 100) / 100;
+  const fiscalProj = computeFiscalProjection(world);
+
   return {
     ok: true,
     daysSkipped: days,
@@ -2988,6 +2980,12 @@ export function fastForwardDays(world, daysInput = 10, { events = [] } = {}) {
     toDay: world.clock.day,
     totalIncome,
     silver: world.assets?.silver || 0,
+    treasurySilver: endTreasury,
+    treasuryDelta,
+    fiscalGrade: fiscalProj.grade,
+    avgUnrest: fiscalProj.avgUnrest,
+    avgWealth: fiscalProj.avgWealth,
+    fiscalAlerts: fiscalAlerts.slice(0, 6),
     births,
     pregnancies: pregSummary,
   };

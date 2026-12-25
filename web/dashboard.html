@@ -811,6 +811,11 @@
       </a>
 
       <div class="nav-group-title">风云激荡</div>
+      <a class="nav-tab" data-tab="tab-fiscal">
+        <span class="tab-icon">📊</span>
+        <span class="tab-label">治国度支</span>
+        <span class="tab-badge warm">新政</span>
+      </a>
       <a class="nav-tab" data-tab="tab-court">
         <span class="tab-icon">🏛️</span>
         <span class="tab-label">庙堂朝政</span>
@@ -1104,6 +1109,52 @@
       </div>
 
       <!-- ══════════════════════════════════════════════════
+           6.0 📊 治国度支 Tab (太保亲掌户部税赋、盐政海贸与双向因果博弈)
+           ══════════════════════════════════════════════════ -->
+      <div class="tab-pane" id="tab-fiscal">
+        <section class="card full" style="margin-bottom:14px;">
+          <div class="card-header">
+            <h2>📊 户部度支 · 太保治国考评台 <span class="muted" style="font-size:12px;font-weight:400">（轻徭薄赋则国泰民安，苛政克扣则民变水患——亲验治国之道）</span></h2>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn" onclick="loadFiscal()">🔄 刷新度支</button>
+              <button class="btn btn-primary" onclick="testRunFiscalDays(10)">⏩ 试行十日验效</button>
+            </div>
+          </div>
+          <div id="fiscal-grade-box" style="margin-top:8px;">加载中...</div>
+        </section>
+
+        <div class="grid-cards" style="margin-bottom:14px;">
+          <section class="card" style="margin-bottom:0;">
+            <h2>📈 每日国库进项明细（国库两）</h2>
+            <div id="fiscal-income-detail" style="margin-top:8px;">—</div>
+          </section>
+          <section class="card" style="margin-bottom:0;">
+            <h2>📉 每日国库出项与损耗（国库两）</h2>
+            <div id="fiscal-expense-detail" style="margin-top:8px;">—</div>
+          </section>
+        </div>
+
+        <section class="card full" style="margin-bottom:14px;">
+          <div class="card-header">
+            <h2>📜 六大国策调控台 <span class="muted" style="font-size:12px;font-weight:400">（每策皆有真实利弊权衡，点击「颁布施行新政」落账生效）</span></h2>
+            <button class="btn btn-primary" onclick="submitFiscalPolicy()">📜 颁布施行新政</button>
+          </div>
+          <div id="fiscal-controls" style="margin-top:10px;">—</div>
+        </section>
+
+        <div class="grid-cards">
+          <section class="card">
+            <h2>💰 太保报效输饷（私产救国库）</h2>
+            <div id="fiscal-donate-box" style="margin-top:8px;">—</div>
+          </section>
+          <section class="card">
+            <h2>🗓️ 近期户部新政旨意</h2>
+            <div id="fiscal-decrees" class="muted" style="margin-top:8px;">—</div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════
            7. ⚔️ 江山兵符 Tab (兵力势力、天下城池、山川)
            ══════════════════════════════════════════════════ -->
       <div class="tab-pane" id="tab-military">
@@ -1272,6 +1323,9 @@ function switchTab(tabId) {
     history.replaceState(null, null, '#' + tabId);
   } catch(e) {}
   // 若切换到行踪，触发一次行踪数据加载
+  if (tabId === 'tab-fiscal') {
+    loadFiscal();
+  }
   if (tabId === 'tab-travel' && typeof window.__navLoad === 'function') {
     window.__navLoad();
   }
@@ -1282,6 +1336,215 @@ function switchTab(tabId) {
       if (act && act.getAttribute('data-tab') === 'tab-perf') loadPerf();
     }, 30000);
   }
+}
+
+let __fiscalData = null;
+
+async function loadFiscal() {
+  const tk = token();
+  if (!tk) return;
+  try {
+    const r = await fetch(`/api/admin/fiscal?token=${encodeURIComponent(tk)}`);
+    const d = await r.json();
+    if (!d.ok) return;
+    __fiscalData = d;
+    renderFiscal(d);
+  } catch (e) {
+    console.warn('loadFiscal failed', e);
+  }
+}
+
+function renderFiscal(d) {
+  const p = d.projection || {};
+  const f = p.fiscal || {};
+  const cat = d.catalog || {};
+  const fmt = (n) => Number(n || 0).toLocaleString('zh-CN', { maximumFractionDigits: 1 });
+
+  const warnHtml = (p.warnings && p.warnings.length)
+    ? `<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);color:#fca5a5;font-size:12px;line-height:1.7">
+        <b>⚠️ 治国风险警示：</b><br>${p.warnings.map(w => `• ${w}`).join('<br>')}
+      </div>`
+    : `<div style="margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.3);color:#86efac;font-size:12px">
+        ✅ 当前施政平衡得当，海内无重大险情。
+      </div>`;
+
+  if ($('fiscal-grade-box')) {
+    const netColor = p.netDaily >= 0 ? '#4ade80' : '#f87171';
+    const netSign = p.netDaily >= 0 ? '+' : '';
+    $('fiscal-grade-box').innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
+        <div style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid ${p.gradeColor}55">
+          <div class="muted" style="font-size:11px">史官综合考评</div>
+          <div style="font-size:20px;font-weight:700;color:${p.gradeColor};margin-top:4px">${p.grade}</div>
+          <div class="muted" style="font-size:11px;margin-top:4px">${p.gradeNote}</div>
+        </div>
+        <div style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08)">
+          <div class="muted" style="font-size:11px">大内国库存银</div>
+          <div style="font-size:20px;font-weight:700;color:#fde047;margin-top:4px">${fmt(p.silver)} 两</div>
+          <div class="muted" style="font-size:11px;margin-top:4px">第 ${d.day} 日 · 管辖 ${p.cityCount} 府</div>
+        </div>
+        <div style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08)">
+          <div class="muted" style="font-size:11px">预计每日净盈亏</div>
+          <div style="font-size:20px;font-weight:700;color:${netColor};margin-top:4px">${netSign}${fmt(p.netDaily)} 两/日</div>
+          <div class="muted" style="font-size:11px;margin-top:4px">日入 ${fmt(p.grossIncome)} / 日支 ${fmt(p.totalExpense)}</div>
+        </div>
+        <div style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08)">
+          <div class="muted" style="font-size:11px">天下民怨 / 平均繁荣</div>
+          <div style="font-size:20px;font-weight:700;color:${p.avgUnrest >= 25 ? '#f87171' : '#38bdf8'};margin-top:4px">怨 ${p.avgUnrest} · 荣 ${p.avgWealth}</div>
+          <div class="muted" style="font-size:11px;margin-top:4px">贪墨漂没率 ${(p.skimRate * 100).toFixed(1)}% · 赈灾漂没 ${(p.reliefGraftRate * 100).toFixed(0)}%</div>
+        </div>
+      </div>
+      ${warnHtml}
+    `;
+  }
+
+  if ($('fiscal-income-detail')) {
+    $('fiscal-income-detail').innerHTML = `
+      <div class="row"><span>🌾 天下 56 府田赋城税（税率 ${f.taxRate}%）</span><b class="${p.cityTax > 0 ? 'good' : 'warn'}">+${fmt(p.cityTax)} 两</b></div>
+      <div class="row"><span>🧂 两淮盐政盐课正项${p.hasYangInRevenue ? '（杨慎之督办加成）' : ''}</span><b class="${p.saltTax > 0 ? 'good' : 'muted'}">+${fmt(p.saltTax)} 两</b></div>
+      <div class="row"><span>🏪 天下商税厘金</span><b>+${fmt(p.tradeTax)} 两</b></div>
+      <div class="row"><span>⛵ 运河与沿海市舶关税${p.piratePenalty ? '（⚠️海盗劫掠减收）' : ''}</span><b>+${fmt(p.tariff)} 两</b></div>
+      <div class="row" style="border-top:1px solid rgba(255,255,255,0.1);padding-top:8px;margin-top:6px"><span><b>合计每日总收入</b></span><b style="color:#4ade80;font-size:15px">+${fmt(p.grossIncome)} 两</b></div>
+    `;
+  }
+
+  if ($('fiscal-expense-detail')) {
+    $('fiscal-expense-detail').innerHTML = `
+      <div class="row"><span>👔 朝野百官俸禄与兵饷</span><b>-${fmt(p.salary)} 两</b></div>
+      <div class="row"><span>🛡️ 边防营兵与水师军费</span><b>-${fmt(p.defense)} 两</b></div>
+      <div class="row"><span>🌊 运河河工与驿传岁修</span><b>-${fmt(p.river)} 两</b></div>
+      <div class="row"><span>🕳️ 制度火耗与贪墨漂没（${(p.skimRate * 100).toFixed(1)}%）</span><b class="${p.skimRate > 0.08 ? 'bad' : 'good'}">-${fmt(p.skim)} 两</b></div>
+      <div class="row" style="border-top:1px solid rgba(255,255,255,0.1);padding-top:8px;margin-top:6px"><span><b>合计每日总支出</b></span><b style="color:#f87171;font-size:15px">-${fmt(p.totalExpense)} 两</b></div>
+    `;
+  }
+
+  if ($('fiscal-controls')) {
+    const radioGroup = (key, title, curVal) => {
+      const opts = cat[key] || {};
+      return `<div style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);margin-bottom:10px;">
+        <div style="font-weight:700;margin-bottom:8px;font-size:13px">${title}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
+          ${Object.entries(opts).map(([val, info]) => {
+            const checked = curVal === val;
+            return `<label style="cursor:pointer;display:block;padding:9px 10px;border-radius:8px;border:1px solid ${checked ? '#a78bfa' : 'rgba(255,255,255,0.1)'};background:${checked ? 'rgba(139,92,246,0.16)' : 'rgba(0,0,0,0.18)'}">
+              <div style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px">
+                <input type="radio" name="fp_${key}" value="${val}" ${checked ? 'checked' : ''}>
+                <span>${info.label}</span>
+              </div>
+              <div style="font-size:11px;color:#86efac;margin-top:4px">利：${info.pro}</div>
+              <div style="font-size:11px;color:#fca5a5;margin-top:2px">弊：${info.con}</div>
+            </label>`;
+          }).join('')}
+        </div>
+      </div>`;
+    };
+
+    const taxRate = Number(f.taxRate) || 0;
+    const taxHint = taxRate === 0 ? '全免（民心极稳，但国库无城税）' : (taxRate <= 12 ? '轻徭薄赋·十税一（黄金平衡，国稳民安）' : (taxRate <= 18 ? '偏重加派（短期增收，但民怨渐涨）' : '横征暴敛（民怨飙升，随时激起民变！）'));
+    $('fiscal-controls').innerHTML = `
+      <div style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <b>🌾 一、天下 56 府田赋税率（一条鞭法正赋）</b>
+          <span style="font-size:14px;font-weight:700;color:${taxRate >= 18 ? '#f87171' : (taxRate >= 8 && taxRate <= 12 ? '#4ade80' : '#fde047')}" id="fp-tax-label">${taxRate}% · ${taxHint}</span>
+        </div>
+        <input id="fp-tax-range" type="range" min="0" max="30" step="1" value="${taxRate}" style="width:100%" oninput="updateTaxLabel(this.value)">
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-top:2px">
+          <span>0% 免税</span><span>10% 十税一（推荐）</span><span>15% 偏重</span><span>20%+ 苛政民变</span><span>30% 竭泽而渔</span>
+        </div>
+      </div>
+      ${radioGroup('saltPolicy', '🧂 二、两淮盐政方略', f.saltPolicy)}
+      ${radioGroup('maritimePolicy', '⛵ 三、海贸市舶方略（须与边防水师配合）', f.maritimePolicy)}
+      ${radioGroup('officialPolicy', '✂️ 四、官俸与考成法肃贪', f.officialPolicy)}
+      ${radioGroup('defenseBudget', '🛡️ 五、边防与水师军费预算', f.defenseBudget)}
+      ${radioGroup('riverBudget', '🌊 六、运河河工与水利岁修预算', f.riverBudget)}
+    `;
+  }
+
+  if ($('fiscal-donate-box')) {
+    $('fiscal-donate-box').innerHTML = `
+      <div class="muted" style="font-size:12px;margin-bottom:8px">相公私产公账现存：<b style="color:#fde047">${fmt(d.husbandSilver)} 两</b>（报效国库立解燃眉之急，大涨天子信任与天下声望）</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        <button class="btn" onclick="doFiscalDonate(50000)">捐 5 万两</button>
+        <button class="btn" onclick="doFiscalDonate(100000)">捐 10 万两</button>
+        <button class="btn" onclick="doFiscalDonate(300000)">捐 30 万两</button>
+        <input id="fp-donate-custom" type="number" min="1000" step="10000" placeholder="自定义银两" style="width:120px;padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.15);background:rgba(0,0,0,0.25);color:#fff">
+        <button class="btn btn-primary" onclick="doFiscalDonate(Number($('fp-donate-custom').value))">💰 报效输饷</button>
+      </div>
+    `;
+  }
+
+  if ($('fiscal-decrees')) {
+    const decs = Array.isArray(d.decrees) ? d.decrees : [];
+    $('fiscal-decrees').innerHTML = decs.length
+      ? decs.map(x => `<div style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.06);font-size:12px;line-height:1.6">第${x.day || '?'}日：${x.text || ''}</div>`).join('')
+      : '<div class="muted">尚未颁行新政，待太保运筹帷幄。</div>';
+  }
+}
+
+function updateTaxLabel(val) {
+  const t = Number(val) || 0;
+  const el = $('fp-tax-label');
+  if (!el) return;
+  const hint = t === 0 ? '全免（民心极稳，但国库无城税）' : (t <= 12 ? '轻徭薄赋·十税一（黄金平衡，国稳民安）' : (t <= 18 ? '偏重加派（短期增收，但民怨渐涨）' : '横征暴敛（民怨飙升，随时激起民变！）'));
+  el.textContent = `${t}% · ${hint}`;
+  el.style.color = t >= 18 ? '#f87171' : (t >= 8 && t <= 12 ? '#4ade80' : '#fde047');
+}
+
+async function submitFiscalPolicy() {
+  const tk = token();
+  if (!tk) { alert('请先保存通行令牌'); return; }
+  const valOf = (name) => {
+    const el = document.querySelector(`input[name="fp_${name}"]:checked`);
+    return el ? el.value : undefined;
+  };
+  const body = {
+    taxRate: Number($('fp-tax-range')?.value ?? 10),
+    saltPolicy: valOf('saltPolicy'),
+    maritimePolicy: valOf('maritimePolicy'),
+    officialPolicy: valOf('officialPolicy'),
+    defenseBudget: valOf('defenseBudget'),
+    riverBudget: valOf('riverBudget'),
+  };
+  try {
+    const r = await fetch(`/api/admin/fiscal/apply?token=${encodeURIComponent(tk)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const d = await r.json();
+    if (!d.ok) { alert('颁布失败：' + (d.error || '未知错误')); return; }
+    alert(d.changes && d.changes.length ? `📜 新政已颁行天下：\n• ${d.changes.join('\n• ')}\n\n当前史官考评：${d.projection?.grade}` : '国策未有变动，已刷新最新推演。');
+    loadFiscal();
+    load();
+  } catch (e) {
+    alert('请求异常：' + e.message);
+  }
+}
+
+async function doFiscalDonate(amount) {
+  const tk = token();
+  if (!tk) { alert('请先保存通行令牌'); return; }
+  if (!amount || amount < 1000) { alert('请输入至少 1,000 两报效金额'); return; }
+  if (!confirm(`确认从相公私产公账捐银 ${Number(amount).toLocaleString()} 两充实朝廷国库？`)) return;
+  try {
+    const r = await fetch(`/api/admin/fiscal/donate?token=${encodeURIComponent(tk)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount }),
+    });
+    const d = await r.json();
+    if (!d.ok) { alert('捐银失败：' + (d.error || '未知错误')); return; }
+    alert(`💰 ${d.message}\n国库现存：${Number(d.treasurySilver).toLocaleString()} 两\n天子信任 +${d.trustGain}`);
+    loadFiscal();
+    load();
+  } catch (e) {
+    alert('请求异常：' + e.message);
+  }
+}
+
+async function testRunFiscalDays(days) {
+  await skipWorldDays(days);
+  loadFiscal();
 }
 
 async function skipWorldDays(days) {
@@ -1297,10 +1560,15 @@ async function skipWorldDays(days) {
     });
     const d = await r.json();
     if (!d.ok) { alert('快进失败：' + (d.error || '未知错误')); return; }
+    const tSign = Number(d.treasuryDelta) >= 0 ? '+' : '';
     const lines = [
       `⏩ 时光推进：第 ${d.fromDay} 日 → 第 ${d.toDay} 日（共 ${d.daysSkipped} 日）`,
-      `💰 产业净进项：+${d.totalIncome} 两（现存公账 ${d.silver} 两）`,
+      `🏛️ 朝廷国库：${tSign}${Number(d.treasuryDelta || 0).toLocaleString()} 两（现存 ${Number(d.treasurySilver || 0).toLocaleString()} 两｜考评：${d.fiscalGrade || '—'}｜民怨 ${d.avgUnrest ?? 0} · 繁荣 ${d.avgWealth ?? 0}）`,
+      `💰 私产进项：+${Number(d.totalIncome || 0).toLocaleString()} 两（公账 ${Number(d.silver || 0).toLocaleString()} 两）`,
     ];
+    if (Array.isArray(d.fiscalAlerts) && d.fiscalAlerts.length) {
+      lines.push(`⚠️ 施政警报：\n  · ${d.fiscalAlerts.join('\n  · ')}`);
+    }
     if (Array.isArray(d.births) && d.births.length) {
       lines.push(`🎉 喜添新丁：\n  · ${d.births.join('\n  · ')}`);
     }
