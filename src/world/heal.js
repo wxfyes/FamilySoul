@@ -12,6 +12,7 @@ import { marryYangCaier } from './marriage.js';
 import { syncAutoChronicle } from './auto-chronicle.js';
 import { ensureCorruptOfficials } from './justice.js';
 import { purifyWorldBeauties } from './admirer.js';
+import { reconcileArcsWithWorld } from './arcs.js';
 /**
  * 世界自愈 —— 不靠人管，账本坏了它自己修
  *
@@ -1812,6 +1813,10 @@ export function healDuplicateActors(world) {
     const pur = purifyWorldBeauties(world);
     if (pur && (pur.removedClones || pur.renamed || pur.relocated || pur.fixedSpouses || pur.addedAdmirers)) {
       fixes.push(`佳丽雅化与归宿治理：清克隆 ${pur.removedClones}、雅名正本 ${pur.renamed}、离街入阁 ${pur.relocated}、拆假婚 ${pur.fixedSpouses}、红颜入世 ${pur.addedAdmirers}`);
+    }
+    const resArcs = reconcileArcsWithWorld(world);
+    if (resArcs.length > 0) {
+      fixes.push(`陈年主线因果结案：${resArcs.map((x) => x.id).join('、')} 已依婚嫁与庇护事实圆满收口`);
     }
     syncAutoChronicle(world);
     fixes.push('太子太保官凭印信自愈：天子朱批圣旨与紫金鱼袋金印已入随身行囊，大事记已同步');

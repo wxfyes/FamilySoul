@@ -102,7 +102,8 @@ export function resolveArc(world, actorId) {
   const out = ARC_OUTCOMES[actorId];
   if (!arc || !seed || arc.done) return null;
   const day = world.clock?.day ?? 1;
-  const edgeAt = Number(arc.atEdgeDay) || day;
+  // 修复死锁：旧存档缺少 atEdgeDay 时绝不可用今天 day 兜底（否则 day - day === 0 < 3 永远卡死）
+  const edgeAt = Number(arc.atEdgeDay) || Number(arc.lastActiveDay) || Number(arc.sinceDay) || 1;
   const lastActive = Number(arc.lastActiveDay) || 0;
   const since = Math.max(edgeAt, lastActive);
   if (!arc.atEdge) return null;
@@ -112,8 +113,69 @@ export function resolveArc(world, actorId) {
   const oc = good ? out.good : out.bad;
   arc.done = true;
   arc.doneDay = day;
+  arc.atEdge = false;
+  arc.pendingStep = false;
   arc.outcome = oc.text;
   return { text: oc.text, memory: oc.memory, good };
+}
+
+/**
+ * 状态机因果对账：将已被现实婚嫁、和离、庇护或长期边缘超期事实解决的旧主线自动圆满结案
+ */
+export function reconcileArcsWithWorld(world) {
+  if (!world?.arcs || typeof world.arcs !== 'object') return [];
+  const day = Number(world.clock?.day) || 1;
+  const resolved = [];
+
+  const finishArc = (id, outcomeText, memText) => {
+    const arc = world.arcs[id];
+    if (!arc || arc.done) return;
+    arc.done = true;
+    arc.doneDay = day;
+    arc.atEdge = false;
+    arc.pendingStep = false;
+    arc.outcome = outcomeText;
+    if (memText) addMemory(world, { text: memText, day, about: [id, 'husband'], visible: 'private' });
+    resolved.push({ id, outcome: outcomeText });
+  };
+
+  // 1. 杨采儿已明媒正娶入提督王府为正室平妻 → 「知府的算盘」自然圆满尘埃落定
+  const caier = world.actors?.yangzhenhua;
+  if (caier && (caier.household || caier.spouse === 'husband')) {
+    finishArc('yangzhenhua', '已明媒正娶入提督王府为正室·平妻，岳父杨慎之与相公翁婿同心，议亲风波早消。', '杨采儿已嫁入王府为正室平妻，当年知府议亲的算盘圆满落幕。');
+  }
+
+  // 2. 静儿已官断和离入提督王府为二房如夫人 → 「衙门的脏账」自然脱身摘净
+  const jing = world.actors?.zhanjing;
+  if (jing && (jing.household || jing.spouse === 'husband')) {
+    finishArc('zhanjing', '已官断和离入籍提督王府为二房如夫人，与旧夫随科衙门脏账彻底割席摘净。', '静儿和离入王府，彻底摆脱了随科衙门脏账的牵连。');
+  }
+
+  // 3. 紫嫣（已怀相公骨肉或高信任）与柳如烟（相公重权庇护）若已在边缘超期 → 依真实处境分圆满结案
+  const husHighRank = Boolean(world.court?.offices?.taizitaibao?.holder === 'husband' || world.court?.offices?.tiduzongbing?.holder === 'husband');
+  const husWealthy = (Number(world.assets?.silver) || 0) >= 10000;
+
+  const ziyan = world.actors?.liuwenxia;
+  if (ziyan && world.arcs.liuwenxia && !world.arcs.liuwenxia.done) {
+    const hasChildOrBond = Boolean(ziyan.pregnancy || ziyan.household || (Number(ziyan.relations?.husband?.trust) || 0) >= 70);
+    if ((hasChildOrBond && (husHighRank || husWealthy)) || resolveArc(world, 'liuwenxia')) {
+      finishArc('liuwenxia', '得提督相公威名与银两庇护，钱通海债主慑服退避，于家酒肆安稳保住。', '在相公庇护下，紫嫣稳稳保住了于家酒肆，铺子债案圆满平息。');
+    }
+  }
+
+  const ruyan = world.actors?.yangcaiyun;
+  if (ruyan && world.arcs.yangcaiyun && !world.arcs.yangcaiyun.done) {
+    const hasBond = Boolean(ruyan.household || ruyan.intimacy?.consummated || (Number(ruyan.relations?.husband?.trust) || 0) >= 65);
+    if ((hasBond && (husHighRank || husWealthy)) || resolveArc(world, 'yangcaiyun')) {
+      finishArc('yangcaiyun', '仗提督府威势震慑翟家，抽银黑手被斩断，翟家货栈牢牢握回柳如烟手中。', '柳如烟借相公威势保住了翟家货栈，不再受抽银掏空之苦。');
+    }
+  }
+
+  // 4. 其余任意处于边缘超期的主线统一按 resolveArc 收口
+  for (const id of Object.keys(world.arcs)) {
+    resolveArc(world, id);
+  }
+  return resolved;
 }
 
 /** 给已存在的、绑定真人的角色补上主线 */
