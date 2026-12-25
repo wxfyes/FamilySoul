@@ -79,8 +79,8 @@ export function computeFiscalProjection(world) {
   let avgUnrest = 0;
 
   for (const ct of cities) {
-    const rawTax = Number(ct.tax);
-    const tax = Math.max(0, Math.min(35, Number.isFinite(rawTax) ? rawTax : Number(f.taxRate) || 0));
+    // 单一真相源：朝廷辖城田赋统一遵循户部核定的 fiscal.taxRate，杜绝旧存档残留 ct.tax=0 导致城税恒为零
+    const tax = Math.max(0, Math.min(35, Number.isFinite(Number(f.taxRate)) ? Number(f.taxRate) : (Number(ct.tax) || 0)));
     const wealth = Number(ct.wealth) || 30;
     avgWealth += wealth;
     avgUnrest += Number(ct.unrest) || 0;
@@ -311,12 +311,15 @@ export function applyFiscalPolicy(world, patch = {}, { by = 'husband' } = {}) {
 
   if (patch.taxRate !== undefined) {
     const t = Math.max(0, Math.min(30, Math.round(Number(patch.taxRate))));
-    if (Number.isFinite(t) && t !== f.taxRate) {
+    if (Number.isFinite(t)) {
+      const changed = t !== f.taxRate;
       f.taxRate = t;
       for (const ct of Object.values(world.cities || {})) {
         if (ct && (!ct.owner || ct.owner === 'court')) ct.tax = t;
       }
-      changes.push(`天下田赋税率定为 ${t}%（${t === 0 ? '全免' : t <= 12 ? '轻徭薄赋' : t <= 18 ? '加派偏重' : '横征重税'}）`);
+      if (changed) {
+        changes.push(`天下田赋税率定为 ${t}%（${t === 0 ? '全免' : t <= 12 ? '轻徭薄赋' : t <= 18 ? '加派偏重' : '横征重税'}）`);
+      }
     }
   }
 
