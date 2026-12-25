@@ -14,6 +14,7 @@ import { peek, buildMorningReport, refreshPropertyIncomes, queueProactive, fastF
 import { formatPregnancy, pregnancyStageInfo } from '../world/pregnancy.js';
 import { FISCAL_CATALOG, computeFiscalProjection, applyFiscalPolicy, donateToTreasury } from '../world/treasury-reform.js';
 import { pickProactiveAdmirerLetter } from '../world/admirer.js';
+import { settleConsummation } from '../world/bedchamber.js';
 import { openCorrespondence } from '../world/correspondence.js';
 import { detectDrift, collectDrifters, buildDriftPrompt, applyPlacements } from '../world/society.js';
 import { readRecentEvents, shichenOf, saveState, worldDate, loadState } from '../world/state.js';
@@ -1868,10 +1869,17 @@ export async function handleAdminRoutes(req, res, ctx) {
           for (const f of ['trust', 'desire', 'fear', 'grievance']) {
             if (Number.isFinite(Number(it[f]))) h[f] = Math.max(0, Math.min(100, Number(it[f])));
           }
-          if (typeof it.consummated === 'boolean') {
+          if (it.consummated === true) {
+            settleConsummation(world, id, {
+              viewerId: 'husband',
+              reason: '管理校正',
+              allowPregnancy: false,
+              boostRelations: false,
+              requireSameLocation: false,
+            });
+          } else if (it.consummated === false) {
             a.intimacy = a.intimacy || { level: 0, tone: 0, ritual: 'solemn' };
-            a.intimacy.consummated = it.consummated;
-            if (it.consummated && !(a.intimacy.level > 0)) a.intimacy.level = 1;
+            a.intimacy.consummated = false;
           }
           done.push(`${a.name}(信${h.trust}/欲${h.desire}/怨${h.grievance}${a.intimacy?.consummated ? '·相好' : ''})`);
         }

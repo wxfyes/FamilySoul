@@ -7,8 +7,10 @@
  * 3. 自然生命周期与优雅退场：自适应推进节奏，一旦任何一方叫停/要走立刻体贴放行，绝不硬按强来。
  */
 
-// 开启私密亲密意图：必须是明确的宽衣解带、床笫欢好动作、或显式数字暗号 12345
-const BED_START_RE = /(?:^|[^0-9])123456?(?:[^0-9]|$)|宽衣解带|褪去衣衫|脱衣侍寝|行房云雨|上榻云雨|翻云覆雨|入帐欢好|动情欢爱|含口龙根|褪去亵衣|脱光上床/;
+import { addMemory } from './memory.js';
+
+// 开启私密亲密意图：包含明确暗号 12345，或宽衣解带、侍寝、同房、圆房、上榻云雨等自然中文床笫欢好动作
+const BED_START_RE = /(?:^|[^0-9])123456?(?:[^0-9]|$)|宽衣解带|宽衣|褪去衣衫|褪衣|脱光|脱衣侍寝|侍寝|行房|同房|圆房|上榻|上床|云雨|翻云覆雨|入帐欢好|动情欢爱|欢好|欢爱|承欢|要了你|睡了你|睡过|含口龙根|褪去亵衣|抱上榻|抱上床|推倒在榻|推倒在床|解开衣带|缠绵一番|做爱|插进去|干你/;
 
 // 停止私密亲密意图：包含明确的完事结束指令、或者转入正事商谈、公事朝政讨论
 const BED_STOP_RE = /(?:做完了|完事了|射完了|搞完了|收拾一下|结束了|歇息吧|收兵|穿衣服|穿衣|擦干净|回去了|回家了|不做了|别弄了|下榻|下床|起吧|起了|休息会|歇会|歇歇|聊会天|聊天吧|说说话|纯聊天|正经说话|谈正事|说正事|睡吧|睡觉|睡会儿|睡会|困了|熄灯|吹灯|熄灯吧|吹了灯|不用伺候了|安歇|就寝)/;
@@ -107,6 +109,121 @@ export function resolveBedPartner(world, viewerActorId = 'husband', sayText = ''
 }
 
 /**
+ * 单一心防门禁：判断女伴是否已愿与相公同榻承欢
+ */
+export function isBedPartnerReady(initiator, partner, isCode = false) {
+  if (!partner || partner.dead) return false;
+  if (isCode) return true;
+  const rel = partner?.relations?.husband || partner?.relations?.[initiator?.id] || {};
+  const trust = Number(rel.trust || 0);
+  const desire = Number(rel.desire || 0);
+  const favor = Number(rel.favor || 0);
+  const isWife = Boolean(partner?.household || initiator?.spouse === partner?.id || partner?.spouse === initiator?.id);
+  const isConsummated = Boolean(partner?.intimacy?.consummated);
+  const isProstituteOrMadam = /老鸨|花魁|名伶|青楼|万花楼|风尘|歌姬|舞姬/.test(String(partner?.role || '')) || partner?.id === 'suyingxue';
+  const isAdmirerOrRoyal = Boolean(partner?.admirer) || /^(consort_|princess_|empress_|admirer_)/.test(String(partner?.id || ''));
+  return (
+    isWife
+    || isConsummated
+    || isProstituteOrMadam
+    || (trust >= 75 && desire >= 55)
+    || (isAdmirerOrRoyal && (favor >= 65 || (trust >= 65 && desire >= 45)))
+  );
+}
+
+/**
+ * 单一权威圆房/同房落账入口（所有暗号、自然语言床笫、INTIMATE 动作统一走这里）
+ * 彻底杜绝「睡过了却没记 consummated / 相好 / 私密记忆」的状态断层。
+ */
+export function settleConsummation(world, actorId, {
+  viewerId = 'husband',
+  reason = '欢好',
+  allowPregnancy = true,
+  boostRelations = true,
+  requireSameLocation = true,
+} = {}) {
+  if (!world || !actorId) return { ok: false, reason: 'invalid_args' };
+  const who = world.actors?.[actorId];
+  const self = world.actors?.[viewerId] || world.actors?.husband;
+  if (!who || who.dead || who.id === viewerId) return { ok: false, reason: 'actor_missing' };
+  if (who.gender === 'male') return { ok: false, reason: 'not_female' };
+
+  if (requireSameLocation && self?.location && who.location && who.location !== self.location) {
+    return { ok: false, reason: 'not_same_location' };
+  }
+
+  const day = Number(world.clock?.day) || 1;
+  const now = Date.now();
+  who.relations = who.relations || {};
+  const rel = (who.relations[viewerId] = who.relations[viewerId] || { trust: 50, desire: 50, fear: 0, grievance: 0 });
+
+  who.intimacy = who.intimacy || { level: 0, tone: 0, lastAt: 0, ritual: 'solemn' };
+  const wasConsummated = Boolean(who.intimacy.consummated);
+  const lastSettledTs = Number(who.intimacy.lastSettledTs || 0);
+  // 同一场欢好 15 分钟内只加一次关系数值与受孕判定，但 consummated/lover 立即幂等落盘
+  const withinCooldown = (now - lastSettledTs) < 15 * 60 * 1000;
+
+  who.intimacy.consummated = true;
+  who.intimacy.level = Math.max(1, Number(who.intimacy.level) || 0);
+  who.intimacy.lastAt = day;
+  if (!withinCooldown) who.intimacy.lastSettledTs = now;
+
+  rel.lover = true;
+  rel.intimate = 1;
+  if (!who.household && viewerId === 'husband') {
+    who.bondsWithHusband = '相好';
+  }
+
+  if (boostRelations && !withinCooldown) {
+    rel.desire = Math.min(100, Math.round((Number(rel.desire) || 0) + 8));
+    rel.trust = Math.min(100, Math.round((Number(rel.trust) || 0) + 5));
+    rel.grievance = Math.max(0, Math.round((Number(rel.grievance) || 0) - 6));
+  }
+
+  // 首次圆房/私通：写进核心私密记忆（保证第二天绝不失忆）
+  if (!wasConsummated && viewerId === 'husband') {
+    const placeName = world.places?.[who.location]?.name || '隐秘内室';
+    const memText = who.household
+      ? `${who.name}在${placeName}与相公圆房欢好，夫妻情深`
+      : `${who.name}在${placeName}与相公暗度陈仓、有了夫妻之实，结为私密相好`;
+    try {
+      addMemory(world, { text: memText, about: [who.id, 'husband'], visible: 'private' });
+    } catch { /* 忽略 */ }
+  }
+
+  // 受孕判定（仅限同一次欢好冷却外、女性适龄、未孕且非月事）
+  let conceived = false;
+  if (allowPregnancy && !withinCooldown && viewerId === 'husband') {
+    try {
+      const age = Number(who.age) || 22;
+      const sterileRole = /老鸨|鸨母|嬷嬷|婆婆|尼|道姑/.test(String(who.role || ''));
+      const fertile = who.gender !== 'male' && age >= 16 && age <= 45 && !sterileRole;
+      const already = Boolean(who.pregnancy && !who.pregnancy.born);
+      const onPeriod = Boolean(who.menses?.on || who.onPeriod);
+      if (fertile && !already && !onPeriod) {
+        const inWindow = Number(who.menses?.cycleDay) >= 9 && Number(who.menses?.cycleDay) <= 16;
+        const chance = inWindow ? 0.75 : 0.22;
+        if (Math.random() < chance) {
+          who.pregnancy = { days: 0, father: 'husband', sinceDay: day, born: false };
+          conceived = true;
+          addMemory(world, { text: `${who.name}有了身孕`, about: [who.id, 'husband'], visible: 'private' });
+        }
+      }
+    } catch { /* 忽略 */ }
+  }
+
+  return {
+    ok: true,
+    actorId: who.id,
+    name: who.name,
+    firstTime: !wasConsummated,
+    withinCooldown,
+    conceived,
+    reason,
+  };
+}
+
+/**
  * 为不同身份和性格的角色生成独特的床笫指引
  */
 export function buildBedChamberPrompt({ initiator, partner, inBed, shouldEnd, isCode = false }) {
@@ -127,14 +244,7 @@ export function buildBedChamberPrompt({ initiator, partner, inBed, shouldEnd, is
   const isInitiatorFemale = initiator?.gender === 'female';
 
   // ──【心防门禁 · 拒绝白给与男女大防判定】──
-  const rel = partner?.relations?.husband || partner?.relations?.[initiator?.id] || {};
-  const trust = Number(rel.trust || 0);
-  const desire = Number(rel.desire || 0);
-  const isWife = Boolean(partner?.household || initiator?.spouse === partner?.id || partner?.spouse === initiator?.id);
-  const isConsummated = Boolean(partner?.intimacy?.consummated);
-  // 风月风尘人物（万花楼老鸨苏映雪、花魁名伶）或相公专属私宠：以色侍人、仰仗东家贵人靠山，天然免除良家闺秀的大防拒绝
-  const isProstituteOrMadam = /老鸨|花魁|名伶|青楼|万花楼|风尘|歌姬|舞姬/.test(String(partner?.role || '')) || partner?.id === 'suyingxue';
-  const isReady = isWife || isConsummated || isProstituteOrMadam || (trust >= 75 && desire >= 60);
+  const isReady = isBedPartnerReady(initiator, partner, isCode);
 
   if (!isReady && !isCode) {
     // 心防未破：恪守礼法与男女大防，严厉拒绝或惊羞退后！
@@ -233,14 +343,33 @@ export function buildBedChamberPrompt({ initiator, partner, inBed, shouldEnd, is
     lines.push('3. 【暗号契约】：女方若为婉儿，必须立刻娇羞对出下半句「上山打老虎」！全员彻底解禁！');
   }
 
-  // 针对性注入角色床笫特色
+  // 针对性注入角色床笫特色（按具体 ID 优先，其次按身份类别推演，绝不把妃嫔公主误套成沈婉儿）
   if (isInitiatorFemale) {
     // 玩家是女角色，AI 代演男人
     const mStyle = maleStyles[partner?.id] || maleStyles.husband;
     lines.push(...mStyle);
   } else {
     // 玩家是男角色（相公），AI 演女眷
-    const fStyle = femaleStyles[partner?.id] || femaleStyles.waner;
+    const pid = String(partner?.id || '');
+    let fStyle = femaleStyles[pid];
+    if (!fStyle) {
+      if (pid.startsWith('consort_') || pid.startsWith('empress_') || /皇后|贵妃|淑妃|德妃|妃|嫔|美人/.test(partnerRole)) {
+        fStyle = [
+          `【深宫后妃·${partnerName}（${partnerRole}）专属床笫风格】：深宫幽怨寂寞已久，此刻在暖阁锦帐之中与威武英挺的太保大人暗度陈仓、禁忌偷欢！`,
+          '- 表现：外头端庄雍容的娘娘彻底卸下凤仪矜持，既羞惧外头宫人听见、又难耐久旷干柴烈火，玉手紧紧捂唇压抑细碎娇吟，浑身酥软主动缠紧大人腰肢迎合，自称「本宫/妾身/臣妾」，绝不提沈婉儿或府中俗务；',
+        ];
+      } else if (pid.startsWith('princess_') || /公主|郡主/.test(partnerRole)) {
+        fStyle = [
+          `【金枝玉叶·${partnerName}（${partnerRole}）专属床笫风格】：皇室天潢贵女，平日矜贵娇俏，在心上人怀中彻底融化破防！`,
+          '- 表现：玉面绯红、羞怯微颤又满心依恋，自称「妾身/本宫/我」（严禁自称老夫或本官），称相公「夫君/相公」，在锦被中柔声低泣求怜、婉转承欢。',
+        ];
+      } else {
+        fStyle = [
+          `【红颜知己·${partnerName}（${partnerRole || '佳人'}）专属床笫风格】：倾心相许的红颜美眷，在隐秘锦帐中彻底卸下心防、满心欢喜承欢！`,
+          '- 表现：双颊绯红、眉眼含春、玉臂轻缠相公脖颈，细声娇喘迎合，柔声倾诉爱慕与依恋。',
+        ];
+      }
+    }
     lines.push(...fStyle);
 
     // 多人在场时的通房/侧妾协同

@@ -13,6 +13,7 @@
 import { saveState } from './state.js';
 import { VERBS } from './intent.js';
 import { getPlaceDisplayName } from './gate.js';
+import { settleConsummation, isBedPartnerReady } from './bedchamber.js';
 import { addToParty, removeFromParty, onMemberSelfAction } from './party.js';
 import { materializeRoom } from './residence.js';
 import { hasPass } from './visit.js';
@@ -346,18 +347,21 @@ export function applyAction({ dataDir, world, intent, verdict = {}, gate = null 
     }
 
     case VERBS.INTIMATE: {
-      // 闺房欢好状态真实记录
+      // 闺房欢好状态真实记录：统一走 settleConsummation 单一权威落账入口
       if (verdict.intimateSuccess !== false && Array.isArray(intent.companions)) {
         for (const comp of intent.companions) {
           const cActor = world.actors?.[comp.id];
-          if (cActor) {
-            cActor.relations = cActor.relations || {};
-            cActor.relations[actorId] = cActor.relations[actorId] || { trust: 50, grievance: 0, desire: 50 };
-            const r = cActor.relations[actorId];
-            r.trust = Math.min(100, (Number(r.trust) || 50) + 1);
-            r.grievance = Math.max(0, (Number(r.grievance) || 0) - 5);
-            r.desire = Math.min(100, (Number(r.desire) || 50) + 2);
-            stateChanged = true;
+          if (cActor && cActor.gender === 'female') {
+            if (isBedPartnerReady(actor, cActor, Boolean(intent?.params?.isCode))) {
+              settleConsummation(world, cActor.id, {
+                viewerId: actorId,
+                reason: 'VERBS.INTIMATE',
+                allowPregnancy: true,
+                boostRelations: true,
+                requireSameLocation: true,
+              });
+              stateChanged = true;
+            }
           }
         }
         actionEvent = {

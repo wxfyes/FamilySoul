@@ -1995,7 +1995,10 @@ function render(w){
     }
     if (outHouse.length) {
       html += `<div class="muted" style="margin:8px 0 2px">外室 · 不入府（世人不知）</div>`;
-      html += outHouse.map(a => rowOf(a, '相好')).join('');
+      html += outHouse.map(a => {
+        const extra = /^(consort_|empress_)/.test(String(a.id || '')) && a.role ? `相好 · ${a.role}` : '相好';
+        return rowOf(a, extra);
+      }).join('');
     }
     $('family-detail').innerHTML = html || '<div class="muted">府中尚无内眷</div>';
 

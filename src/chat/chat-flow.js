@@ -17,7 +17,7 @@ import { buildStateSummary } from '../world/summarize.js';
 import { loadState, saveState } from '../world/state.js';
 import { parseWorldTags, applyWorldTags, recordReceipt, markReceiptHit } from '../world/dispatch.js';
 import { prepareRitual, enforceRitualAnswer } from '../world/ritual.js';
-import { evaluateBedIntent, resolveBedPartner, buildBedChamberPrompt } from '../world/bedchamber.js';
+import { evaluateBedIntent, resolveBedPartner, buildBedChamberPrompt, isBedPartnerReady, settleConsummation } from '../world/bedchamber.js';
 import { ensurePresence } from '../world/scene.js';
 import { applySummon } from '../world/summon.js';
 import { auditReply } from '../world/audit.js';
@@ -401,46 +401,23 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
       } else if (ritualCtx) {
         console.log(`[Ritual] ${ritualCtx.unlock ? '暗号命中 → 已解禁' : '事毕 → 已归位温存'}（${ritualCtx.actorId}）`);
       }
-      // 亲密一次，关系就真的近一层 —— 不靠记账员判，服务器自己记
-      if (ritualCtx?.finish && ritualCtx.actorId) {
+      // 亲密一次，关系就真的近一层 —— 统一走 settleConsummation 单一权威入口
+      // 注意：不论是首次对出暗号解禁（unlock）还是第二次事毕归位（finish），都立刻幂等落账 consummated 与相好羁绊，绝不因未打第二次暗号而白睡漏记！
+      if ((ritualCtx?.unlock || ritualCtx?.finish) && !ritualCtx?.refused && ritualCtx.actorId) {
         try {
           const wr = loadState(svc.dataDir);
-          const who = wr.actors?.[ritualCtx.actorId];
-          const husbandLoc = wr.actors?.husband?.location;
-          if (!who || (husbandLoc && who.location && who.location !== husbandLoc)) {
-            console.warn('[Ritual] 结算拦截：' + (who?.name || ritualCtx.actorId) + '与相公不在同处，拒绝欢好结算');
-          } else {
-          const rel = who?.relations?.husband;
-          if (rel) {
-            rel.desire = Math.min(100, Math.round((Number(rel.desire) || 0) + 8));
-            rel.trust = Math.min(100, Math.round((Number(rel.trust) || 0) + 5));
-            // 亲密是最好的消气药
-            rel.grievance = Math.max(0, Math.round((Number(rel.grievance) || 0) - 6));
-            who.intimacy = who.intimacy || {};
-            who.intimacy.consummated = true;
-            if (!(who.intimacy.level > 0)) who.intimacy.level = 1;
-            // 会不会怀上：看身子、年龄、缘分（不是每次都中）
-            try {
-              const age = Number(who.age) || 22;
-              const sterileRole = /老鸨|鸨母|嬷嬷|婆婆|尼|道姑/.test(String(who.role || ''));
-              const fertile = who.gender !== 'male' && age >= 16 && age <= 45 && !sterileRole;
-              const already = Boolean(who.pregnancy && !who.pregnancy.born);
-              const onPeriod = Boolean(who.menses?.on);
-              if (fertile && !already && !onPeriod) {
-                const inWindow = Number(who.menses?.cycleDay) >= 9 && Number(who.menses?.cycleDay) <= 16;
-                const chance = inWindow ? 0.8 : 0.25;
-                if (Math.random() < chance) {
-                  who.pregnancy = { days: 0, father: 'husband', sinceDay: wr.clock?.day || 1, born: false };
-                  addMemory(wr, { text: `${who.name}有了身孕`, about: [who.id, 'husband'], visible: 'private' });
-                  console.log(`[Ritual] ${who.name}有喜了（${age}岁）`);
-                } else {
-                  console.log(`[Ritual] ${who.name}这次没中`);
-                }
-              }
-            } catch { /* 忽略 */ }
+          const settleRes = settleConsummation(wr, ritualCtx.actorId, {
+            viewerId: selfId,
+            reason: ritualCtx.finish ? '暗号事毕' : '暗号解禁欢好',
+            allowPregnancy: true,
+            boostRelations: true,
+            requireSameLocation: true,
+          });
+          if (settleRes.ok) {
             saveState(svc.dataDir, wr);
-            console.log(`[Ritual] 关系结算：${who.name} 欲望+8→${rel.desire} 信任+5→${rel.trust}（已标为相好）`);
-          }
+            console.log(`[Ritual] 权威圆房落账：${settleRes.name}（首次=${settleRes.firstTime}, 冷却内=${settleRes.withinCooldown}, 有喜=${settleRes.conceived}）`);
+          } else {
+            console.warn(`[Ritual] 结算拦截：${ritualCtx.actorId} reason=${settleRes.reason}`);
           }
         } catch (err2) {
           console.warn('[Ritual] 关系结算失败：', err2.message);
@@ -917,12 +894,27 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
       isWifeReturning = trig.isWifeReturning;
 
       // 核心：私密房事意图检测（BedChamberEngine 统筹驱动千人千面情欲与体贴放行，优先级高于一切公事/业务/闲聊场景）
-      const bedEval = evaluateBedIntent(say, Boolean(history.inBedSession));
+      const wasInBed = Boolean(history.inBedSession);
+      const bedEval = evaluateBedIntent(say, wasInBed);
       if (bedEval.shouldEnd) {
         delete history.inBedSession;
         const wBed = loadState(svc.dataDir);
         const selfA = wBed.actors?.[svc._viewerActorId || 'husband'];
         const partnerA = resolveBedPartner(wBed, svc._viewerActorId || 'husband', say);
+        // 若刚结束一场真实欢好且心防已破，确保权威圆房落账（幂等带冷却，绝不漏记）
+        if (wasInBed && partnerA && isBedPartnerReady(selfA, partnerA, false)) {
+          const sr = settleConsummation(wBed, partnerA.id, {
+            viewerId: svc._viewerActorId || 'husband',
+            reason: '自然床笫事毕',
+            allowPregnancy: true,
+            boostRelations: true,
+            requireSameLocation: true,
+          });
+          if (sr.ok) {
+            saveState(svc.dataDir, wBed);
+            console.log(`[BedChamber] 事毕圆房落账：${sr.name}（首次=${sr.firstTime}）`);
+          }
+        }
         contextHint = buildBedChamberPrompt({
           initiator: selfA,
           partner: partnerA,
@@ -934,6 +926,22 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
         const wBed = loadState(svc.dataDir);
         const selfA = wBed.actors?.[svc._viewerActorId || 'husband'];
         const partnerA = resolveBedPartner(wBed, svc._viewerActorId || 'husband', say);
+        // 只要心防已破且在私密空间进入自然床笫欢好，立刻权威落账 consummated 与相好羁绊
+        const curPlace = wBed.places?.[selfA?.location];
+        const isPublicHall = /(码头|大街|官道|大堂|公堂|衙门|集市|书院|牢)/.test(String(curPlace?.name || ''));
+        if (partnerA && !isPublicHall && isBedPartnerReady(selfA, partnerA, bedEval.isCode)) {
+          const sr = settleConsummation(wBed, partnerA.id, {
+            viewerId: svc._viewerActorId || 'husband',
+            reason: bedEval.isCode ? '暗号床笫欢好' : '自然床笫欢好',
+            allowPregnancy: true,
+            boostRelations: true,
+            requireSameLocation: true,
+          });
+          if (sr.ok) {
+            saveState(svc.dataDir, wBed);
+            console.log(`[BedChamber] 权威圆房落账：${sr.name}（首次=${sr.firstTime}, 冷却内=${sr.withinCooldown}）`);
+          }
+        }
         contextHint = buildBedChamberPrompt({
           initiator: selfA,
           partner: partnerA,
@@ -1007,13 +1015,22 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
         saveState(svc.dataDir, wTurn);
 
         let personaRule = '';
-        if (/千金|采儿|大小姐/.test(tName) || /知府千金|名门闺秀/.test(String(tActor.role || ''))) {
+        const tAid = String(tActor.id || '');
+        const tRoleStr = String(tActor.role || '');
+        if (tAid.startsWith('princess_') || /公主|郡主/.test(tRoleStr)) {
+          const isMarriedToHus = tActor.spouse === 'husband' || Boolean(tActor.household);
+          personaRule = isMarriedToHus
+            ? `【${tLabel}】乃大乾金枝玉叶、现已下嫁相公的年轻娇妻（女性），温婉贵气又带少女娇羞，自称「妾身/本宫/我」，称相公「夫君/相公」（严禁自称老夫/本官/下官/在下）。`
+            : `【${tLabel}】乃大乾皇室妙龄公主（女性），娇俏矜贵，自称「本宫/我」，敬称相公「太保大人/王甯」（严禁自称老夫/本官/下官/在下）。`;
+        } else if (tAid.startsWith('empress_') || tAid.startsWith('consort_') || /皇后|贵妃|淑妃|德妃|兰嫔|梅美人|嫔|妃/.test(tRoleStr)) {
+          personaRule = `【${tLabel}】乃大乾深宫后妃（女性），风姿绰约、雍容妩媚，自称「本宫/妾身/臣妾」，称相公「太保大人/大人/冤家」（严禁自称老夫/小的，严禁喊相公东家）。`;
+        } else if (/千金|采儿|大小姐/.test(tName) || /知府千金|名门闺秀/.test(tRoleStr)) {
           personaRule = `【${tLabel}】自称「我/本姑娘/采儿」，称相公「提督大人/大帅/王甯/你」，傲娇灵动泛羞，严禁索要盐引船号。`;
-        } else if (/知府|慎之/.test(tName) || (/知府|巡抚|布政使/.test(String(tActor.role || '')) && !/千金|小姐|闺秀/.test(String(tActor.role || '')))) {
+        } else if (/知府|慎之/.test(tName) || (/知府|巡抚|布政使/.test(tRoleStr) && !/千金|小姐|闺秀/.test(tRoleStr))) {
           const offHus = getHusbandOfficialInfo(wTurn);
           const husFatherCall = offHus.hasOffice ? (offHus.highestTitle.includes('提督') ? '大帅/贤婿' : `${offHus.shortCall}/贤婿`) : '贤婿/贤契';
           personaRule = `【${tLabel}】自称「本府/老夫」，敬称相公「${husFatherCall}」，由杨知府本人从容回应。`;
-        } else if ((/知县|县令|大人|官员|通判|典吏|书吏/.test(String(tActor.role || '')) || /文达/.test(tName)) && !/千金|小姐|闺秀/.test(String(tActor.role || ''))) {
+        } else if ((/知县|县令|大人|官员|通判|典吏|书吏/.test(tRoleStr) || /文达/.test(tName)) && !/千金|小姐|闺秀/.test(tRoleStr)) {
           const offHus = getHusbandOfficialInfo(wTurn);
           if (offHus.hasOffice) {
             const subordinateCall = (offHus.highestTitle.includes('提督') || offHus.rank.includes('一品')) ? '大帅/军门大人/提督大人' : (offHus.highestTitle.includes('总兵') ? '总镇大人/总兵大人' : `${offHus.shortCall || '大人'}`);
@@ -1021,8 +1038,10 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
           } else {
             personaRule = `【${tLabel}】自称「本官/文达」，称相公「王少掌柜/贤契」。`;
           }
-        } else if (/亲兵|侍卫|统领|副将|参将|千总|百户|护卫/.test(String(tActor.role || '')) || /赵雷|李石头|周武|陈海平|苏铁/.test(tName)) {
+        } else if (/亲兵|侍卫|统领|副将|参将|千总|百户|护卫/.test(tRoleStr) || /赵雷|李石头|周武|陈海平|苏铁/.test(tName)) {
           personaRule = `【${tLabel}】亲卫军官，自称「末将/标下」，尊称「大帅/军门」，寡言干练 1~2 句军令应诺，绝不啰嗦插话。`;
+        } else if (tActor.gender === 'female') {
+          personaRule = `【${tLabel}】为女性角色，须符合自身身份柔美说话，绝不可自称「老夫/本官/下官/老子」。`;
         }
 
         const companions = hereActors.filter((a) => a.id !== tActor.id && !a.dead);

@@ -2264,16 +2264,33 @@ export function migrateOwnership(world) {
     }
     if (fixed) console.log(`[Staff] 外院当差归位 ${fixed} 处（住处/落点）`);
   } catch (e) { console.warn('[Staff] 外院住处巡检失败：', e.message); }
-  // 性别与名分自检：老丈/鳏居不许来月事；侧室必须有婚书名分
+  // 性别与名分自检：老丈/鳏居不许来月事；公主/妃嫔/妻妾必须锁定女性，绝不被单字“公”或“宁”误杀
   try {
-    const maleRole = /老丈|鳏居|鳏夫|老翁|伯|叔|公|爷|郎|哥|公子|少爷|先生|掌柜|账房|护院|家丁|门房|更夫|货郎|船夫|脚夫|屠/;
-    const femaleRole = /婆|嫂|娘|姑|姐|妹|妇|母|女|夫人|小姐|丫鬟|千金|才女|闺秀|侧室|妾|如夫人/;
+    const maleRole = /老丈|鳏居|鳏夫|老翁|太监|公公|国公|公爷|老太公|艄公|伯|叔|爷|郎|哥|公子|少爷|先生|掌柜|账房|护院|家丁|门房|更夫|货郎|船夫|脚夫|屠|皇帝|天子|皇子|亲王/;
+    const femaleRole = /公主|郡主|太后|皇后|贵妃|淑妃|德妃|贤妃|良妃|宸妃|嫔|妃|美人|贵人|才人|宫女|女官|婆|嫂|娘|姑|姐|妹|妇|母|女|夫人|小姐|丫鬟|千金|才女|闺秀|侧室|妾|如夫人|正妻|平妻|正室|大娘子|主母|二房|通房|少奶奶|少夫人/;
+    const marriedWifeIds = new Set((world.marriages || []).map((m) => m && (m.who || m.id)).filter(Boolean));
     let genderFixed = 0;
     let marriageFixed = 0;
     for (const a of Object.values(world.actors || {})) {
       if (!a || a.dead) continue;
+      if (a.id === 'husband') { a.gender = 'male'; continue; }
+      const aid = String(a.id || '');
       const text = `${a.name || ''} ${a.role || ''}`;
-      if (a.gender === 'female' && maleRole.test(text) && !femaleRole.test(text)) {
+      const isStructuralFemale = (
+        aid.startsWith('princess_')
+        || aid.startsWith('consort_')
+        || aid.startsWith('empress_')
+        || aid.startsWith('maid_')
+        || aid.startsWith('admirer_')
+        || a.spouse === 'husband'
+        || marriedWifeIds.has(aid)
+      );
+      if (isStructuralFemale || (femaleRole.test(text) && !/太监|公公|皇帝|皇子|亲王/.test(text))) {
+        if (a.gender !== 'female') {
+          a.gender = 'female';
+          genderFixed += 1;
+        }
+      } else if (a.gender === 'female' && maleRole.test(text) && !femaleRole.test(text)) {
         a.gender = 'male';
         genderFixed += 1;
       }
@@ -2611,17 +2628,21 @@ export function migrateOwnership(world) {
     if (removed) console.log(`[Bonds] 清理错误主仆关系 ${removed} 条`);
   } catch { /* 忽略 */ }
   try { seedMenses(world); } catch { /* 忽略 */ }
-  // 按身份修正性别：早年生成的郎中/掌柜/镖头被误标成女
+  // 按身份修正性别：早年生成的郎中/掌柜/镖头被误标成女；严禁误伤公主/妃嫔/妻妾
   try {
     const MALE_ROLE = /郎中|大夫|掌柜|东家|镖头|镖师|先生|夫子|僧人|道士|捕头|仵作|书办|衙役|工头|船夫|艄公|小二|伙计|小厮|教书/;
-    const FEMALE_ROLE = /婆|娘|嫂|姑|妇|女|氏|姐|妹|丫鬟|丫头|嬷嬷|稳婆|媒婆|绣娘/;
+    const FEMALE_ROLE = /公主|郡主|皇后|太后|贵妃|淑妃|德妃|妃|嫔|美人|宫女|正妻|平妻|正室|侧室|二房|妾|如夫人|通房|婆|娘|嫂|姑|妇|女|氏|姐|妹|丫鬟|丫头|嬷嬷|稳婆|媒婆|绣娘/;
     let fixed = 0;
     for (const a of Object.values(world.actors || {})) {
       if (!a || !a.role) continue;
       const role = String(a.role);
       if (a.id === 'husband') { a.gender = 'male'; continue; }
+      if (/^(princess_|consort_|empress_|maid_|admirer_)/.test(String(a.id || '')) || a.spouse === 'husband' || FEMALE_ROLE.test(role)) {
+        if (a.gender !== 'female' && !/太监|公公|皇帝|皇子|亲王/.test(role)) { a.gender = 'female'; fixed += 1; }
+        continue;
+      }
       // 名字里有 娘/婆/姑/嫂/妹/姐 的，一律女（如「锦娘」当掌柜）
-      if (/[娘婆姑嫂妹姐氏]/.test(String(a.name || '')) && !/公|郎|爷|叔|伯|先生/.test(String(a.name || ''))) {
+      if (/[娘婆姑嫂妹姐氏]/.test(String(a.name || '')) && !/太监|公公|郎|爷|叔|伯|先生/.test(String(a.name || ''))) {
         if (a.gender !== 'female') { a.gender = 'female'; fixed += 1; }
         continue;
       }
@@ -2629,7 +2650,7 @@ export function migrateOwnership(world) {
         if (a.gender !== 'male') { a.gender = 'male'; fixed += 1; }
       }
     }
-    if (fixed) console.log(`[State] 性别修正：${fixed} 位（郎中等误标为女）`);
+    if (fixed) console.log(`[State] 性别修正：${fixed} 位`);
   } catch { /* 忽略 */ }
   // 旧存档：知县名字是「李知县」这种占位，改成真名
   try {
