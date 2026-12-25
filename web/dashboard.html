@@ -854,6 +854,8 @@
       
       <div class="header-pills">
         <span class="pill primary"><span class="pill-dot"></span>世界 <b id="h-clock">—</b></span>
+        <button class="btn" style="padding:3px 9px;font-size:12px" onclick="skipWorldDays(10)" title="推进一旬（10世界日），同步演化孕期与产业日结">⏩ 过十日</button>
+        <button class="btn" style="padding:3px 9px;font-size:12px" onclick="skipWorldDays(30)" title="推进一月（30世界日），同步演化孕期与产业日结">⏩ 过一月</button>
         <span class="pill">时空 <b id="h-epoch">—</b></span>
         <span class="pill info">体检 <b id="h-audit">—</b></span>
         <span class="pill muted" id="h-updated">—</span>
@@ -1282,6 +1284,36 @@ function switchTab(tabId) {
   }
 }
 
+async function skipWorldDays(days) {
+  const tk = token();
+  if (!tk) { alert('请先输入并保存通行令牌'); return; }
+  const label = days >= 30 ? '一月（30日）' : (days === 10 ? '一旬（10日）' : `${days}日`);
+  if (!confirm(`确认将世界时光快进 ${label}？\n将逐日演化各位夫人身孕（满280日足月临盆）并结算名下产业日入，绝不乱搬人物。`)) return;
+  try {
+    const r = await fetch(`/api/admin/time-skip?token=${encodeURIComponent(tk)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days }),
+    });
+    const d = await r.json();
+    if (!d.ok) { alert('快进失败：' + (d.error || '未知错误')); return; }
+    const lines = [
+      `⏩ 时光推进：第 ${d.fromDay} 日 → 第 ${d.toDay} 日（共 ${d.daysSkipped} 日）`,
+      `💰 产业净进项：+${d.totalIncome} 两（现存公账 ${d.silver} 两）`,
+    ];
+    if (Array.isArray(d.births) && d.births.length) {
+      lines.push(`🎉 喜添新丁：\n  · ${d.births.join('\n  · ')}`);
+    }
+    if (Array.isArray(d.pregnancies) && d.pregnancies.length) {
+      lines.push(`🤱 各位夫人身孕最新进度：\n  · ${d.pregnancies.join('\n  · ')}`);
+    }
+    alert(lines.join('\n\n'));
+    load();
+  } catch (e) {
+    alert('快进请求异常：' + e.message);
+  }
+}
+
 async function loadPerf() {
   const tk = token();
   if (!tk) return;
@@ -1621,7 +1653,7 @@ function render(w){
       + (inPreg ? `（${inPreg} 有孕）` : '');
 
     const rowOf = (a, tag) => `<div class="row">
-        <span><b>${a.name}</b> <span class="tag" style="margin-left:4px">${tag}</span>${isPreg(a) ? `<span class="tag good" style="margin-left:4px">有喜 ${Number(a.pregnancy?.days) || 0} 天</span>` : ''}${a.onPeriod ? '<span class="tag" style="margin-left:4px">月事</span>' : ''}${a.fertile ? '<span class="tag good" style="margin-left:4px">易孕</span>' : ''}</span>
+        <span><b>${a.name}</b> <span class="tag" style="margin-left:4px">${tag}</span>${isPreg(a) ? `<span class="tag good" style="margin-left:4px">${a.pregnancyText || `有喜 ${Number(a.pregnancy?.days) || 0} 天`}</span>` : ''}${a.onPeriod ? '<span class="tag" style="margin-left:4px">月事</span>' : ''}${a.fertile ? '<span class="tag good" style="margin-left:4px">易孕</span>' : ''}</span>
         <span class="muted">${a.place || ''}</span>
       </div>`;
 
@@ -1647,10 +1679,11 @@ function render(w){
         const isOut = !a.household;
         const rankTag = isOut ? '<span class="tag warn">外室 · 相好</span>' : `<span class="tag good">${rankOf(a)}</span>`;
         const pregDays = Number(a.pregnancy?.days) || 0;
-        const pregMonth = Math.floor(pregDays / 30);
+        const pregLabel = a.pregnancyText || (pregDays >= 30 ? `孕${Math.floor(pregDays / 30)}月零${pregDays % 30}天（第${Math.ceil(pregDays / 7)}周）` : `孕${pregDays}天`);
+        const pregStage = a.pregnancyStage ? ` · ${a.pregnancyStage}` : '';
         let pregHtml = `<span class="muted">${a.bodyText || '未孕'}</span>`;
         if (isPreg(a)) {
-          pregHtml = `<span class="tag good" style="font-weight:600">🤱 有喜 ${pregDays} 天 (${pregMonth}个月)</span>`;
+          pregHtml = `<span class="tag good" style="font-weight:600">🤱 ${pregLabel}${pregStage}</span>`;
         } else if (a.onPeriod) {
           pregHtml = '<span class="tag warn">🩸 月事中</span>';
         } else if (a.fertile) {

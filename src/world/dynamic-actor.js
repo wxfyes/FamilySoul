@@ -51,7 +51,7 @@ export function isPotentialActorName(name) {
 /** 智能推导人物性别 */
 export function inferGender(name, role = '') {
   const s = `${name} ${role}`;
-  if (/[娘妹姐女姑妇婆妾闺媛姬娥婉娇婷蓉月采雪嫣静翠兰芸]/.test(s) || /千金|闺秀|才女|丫鬟|侍女|外室|如夫人/.test(s)) {
+  if (/[娘妹姐女姑妇婆妾闺媛姬娥婉娇婷蓉月采雪嫣静翠兰芸欢瑶萱]/.test(s) || /公主|郡主|太后|皇后|妃|千金|闺秀|才女|丫鬟|侍女|外室|如夫人/.test(s)) {
     return 'female';
   }
   return 'male';
@@ -60,6 +60,8 @@ export function inferGender(name, role = '') {
 /** 智能推导人物身份 */
 export function inferRole(name, contextHint = '') {
   const s = `${name} ${contextHint}`;
+  if (/公主|皇妹|长公主|郡主/.test(s)) return '大乾皇室公主';
+  if (/亲王|王爷|皇叔|世子/.test(s)) return '大乾皇室宗亲';
   if (/知府|同知|通判|县令|知县|大人|抚台|道台/.test(s)) return '朝廷文官';
   if (/总兵|提督|参将|游击|都司|守备|把总|千总|统领|军门|总爷/.test(s)) return '武职军官';
   if (/粮台|粮道|巡检|捕头|捕快|差役|典吏|文书|师爷/.test(s)) return '府衙吏员';
@@ -75,6 +77,12 @@ export function inferRole(name, contextHint = '') {
 /** 智能推导落脚地点 */
 export function inferLocation(world, role, gender) {
   const places = world?.places || {};
+  // 皇室宗亲
+  if (/公主|皇室|郡主|皇妹/.test(role)) {
+    if (places.palace_changle) return 'palace_changle';
+    if (places.palace_garden) return 'palace_garden';
+    if (places.palace_qianqing) return 'palace_qianqing';
+  }
   // 军政
   if (/军官|武职|总兵|提督|参将|把总|亲兵/.test(role)) {
     if (places.military_camp) return 'military_camp';

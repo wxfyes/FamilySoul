@@ -1601,6 +1601,69 @@ export function healDuplicateActors(world) {
     fixes.push('小翠名分规范：确立王府贴身丫鬟权威标签');
   }
 
+  // 5.5 全府内眷统一活人作息引擎、坏 duty 清洗与王府居所归属校准（在所有 household 正名之后统一收口）
+  for (const a of Object.values(world.actors || {})) {
+    if (!a || !a.household || a.id === 'husband') continue;
+    // 清洗被误展开为字符下标对象的坏 duty 字段（如静儿 duty={0:'操',1:'持',...}）
+    if (a.duty && typeof a.duty === 'object' && ('0' in a.duty)) {
+      const chars = [];
+      for (let i = 0; i < 64 && typeof a.duty[i] === 'string'; i++) chars.push(a.duty[i]);
+      a.duty = chars.join('') || '操持内宅事务';
+    }
+    // 校准所有已入府妻妾（含柳三娘、陆若兰等新纳妾室）的有效王府 home 归属，杜绝指向 street / 幽灵 wang_mansion / 废弃旧宅
+    const homeInvalid = !a.home || !world.places?.[a.home] || a.home === 'street' || a.home === 'wang_mansion' || String(a.home).includes('suijia');
+    if (homeInvalid) {
+      const defaultWing = world.places?.wang_mansion_west
+        ? 'wang_mansion_west'
+        : (world.places?.wang_mansion_east ? 'wang_mansion_east' : 'husband_room');
+      const candidate = [a.residence?.placeId, a.assignedRoom, a.quarters, defaultWing, 'husband_room']
+        .find((pid) => pid && pid !== 'wang_mansion' && pid !== 'street' && world.places?.[pid]);
+      if (candidate) {
+        a.home = candidate;
+        a.quarters = candidate;
+        a.residence = { type: 'own', placeId: candidate };
+      }
+    }
+    // 统一全府内眷活人作息引擎：凡作息为空或指向废弃/不可达地点的入府妻妾，自动生成一日四时鲜活作息，绝不定死在正房
+    const hasValidSchedule = Array.isArray(a.schedule) && a.schedule.length >= 3
+      && a.schedule.every((s) => s && s.place && world.places?.[s.place] && !String(s.place).includes('suijia'));
+    if (!hasValidSchedule && a.gender === 'female') {
+      const ownRoom = (a.home && world.places?.[a.home]) ? a.home : 'husband_room';
+      const mainHall = world.places?.husband_room ? 'husband_room' : ownRoom;
+      const garden = world.places?.place_95 ? 'place_95' : (world.places?.wang_mansion__garden ? 'wang_mansion__garden' : (world.places?.husband_room__front || mainHall));
+      const teaOrShop = world.places?.tea_house ? 'tea_house' : (world.places?.street || garden);
+      const streetOrHall = world.places?.street ? 'street' : garden;
+      const isServant = Boolean(a.servant || /丫鬟|侍女/.test(String(a.role || '')));
+      if (isServant) {
+        a.schedule = [
+          { at: 7, do: '洒扫正房伺候晨起盥洗', place: mainHall },
+          { at: 10, do: '去庖厨茶房端送茶点汤羹', place: teaOrShop },
+          { at: 14, do: '在正房整理衣箱侍奉茶水', place: mainHall },
+          { at: 18, do: '照看晚膳热汤', place: mainHall },
+          { at: 21, do: '回下房歇息候夜唤', place: ownRoom },
+        ];
+      } else if (a.id === 'zhanjing' || /静儿/.test(String(a.name || ''))) {
+        a.schedule = [
+          { at: 8, do: '往正房与诸位姐妹晨起请安用早膳', place: mainHall },
+          { at: 10, do: '去临江茶坊帮衬照看账册茶务', place: teaOrShop },
+          { at: 13, do: '回西厢房整理书画小憩', place: ownRoom },
+          { at: 16, do: '在王府临波后花园品茗听风', place: garden },
+          { at: 19, do: '回西厢房焚香候相公', place: ownRoom },
+        ];
+      } else {
+        const midSpot = a.id === 'waner' ? mainHall : (a.id === 'yunnia' ? teaOrShop : garden);
+        const afternoonSpot = (a.id === 'waner' || a.id === 'yangzhenhua') ? garden : streetOrHall;
+        a.schedule = [
+          { at: 8, do: '在正房用早膳议家常', place: mainHall },
+          { at: 10, do: '出院走动理家务赏景', place: midSpot },
+          { at: 13, do: '回闺房午憩做针线', place: ownRoom },
+          { at: 16, do: '园中或长街散心买些时鲜点心', place: afternoonSpot },
+          { at: 20, do: '回各自闺房掌灯候相公', place: ownRoom },
+        ];
+      }
+    }
+  }
+
   // 6. 全量人物姓名与性别大清洗（彻底铲除“别家散”、“别人听”等怪名，纠偏伪娘与被错标为 female 的男性）
   let cleansedOddNpc = 0;
   let fixedMaleCount = 0;
@@ -1699,9 +1762,11 @@ export function healDuplicateActors(world) {
       emp.title = '天子';
       emp.city = '京城';
       emp.home = 'palace_qianqing';
-      if (!emp.location || emp.location === 'yamen' || emp.location.startsWith('gov_') || !world.places?.[emp.location]) {
-        emp.location = 'palace_qianqing';
-        fixes.push('当朝天子萧景隆正统归位：从府衙迁驻紫禁城·乾清宫御书房');
+      if (!emp.location || !String(emp.location).startsWith('palace_') || !world.places?.[emp.location]) {
+        if (!world.flags?.emperorOnTour) {
+          emp.location = 'palace_qianqing';
+          fixes.push('当朝天子萧景隆正统归位：迁回紫禁城·乾清宫御书房');
+        }
       }
     }
     const cui = world.actors?.cuiyuanli;

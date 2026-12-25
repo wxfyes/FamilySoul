@@ -73,6 +73,11 @@ export function moveActor(world, actorId, placeId, reason = 'world', note = '') 
     return { ok: false, error: '相公真人角色绝不接受世界自动位移' };
   }
 
+  // 天子驻跸守护：无南巡/亲征/特召理由，严禁后台随机把当朝天子搬出紫禁城去地方县衙
+  if (actorId === 'emperor' && reason === 'world' && !String(placeId).startsWith('palace_') && !/南巡|亲征|微服|出宫|驾临/.test(String(note || '')) && !SUMMON_NOTE_RE.test(String(note || ''))) {
+    return { ok: false, error: '天子非奉南巡或特召不得离宫赴地方县衙' };
+  }
+
   // 单一入口铁律：私密寝室（正房/东跨院/西厢房）仅限相公与内宅妻妾；外人与下人（伙计/家丁/护院）无相公特召一律阻断或引至门房/茶坊
   try {
     const destPlace = world.places[placeId];

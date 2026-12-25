@@ -10,7 +10,8 @@ import crypto from 'node:crypto';
 
 import { pruneForeignRooms, settleItinerants, buildPremises, buildCourts } from '../world/residence.js';
 import { roomForHour } from '../world/room-life.js';
-import { peek, buildMorningReport, refreshPropertyIncomes, queueProactive } from '../world/clock.js';
+import { peek, buildMorningReport, refreshPropertyIncomes, queueProactive, fastForwardDays } from '../world/clock.js';
+import { formatPregnancy, pregnancyStageInfo } from '../world/pregnancy.js';
 import { detectDrift, collectDrifters, buildDriftPrompt, applyPlacements } from '../world/society.js';
 import { readRecentEvents, shichenOf, saveState, worldDate, loadState } from '../world/state.js';
 import { buildStateSummary } from '../world/summarize.js';
@@ -106,6 +107,23 @@ export async function handleAdminRoutes(req, res, ctx) {
     }
   }
 
+
+  // 手动快进世界天数（一旬 10 日 / 一月 30 日）：POST /api/admin/time-skip
+  if (req.method === 'POST' && pathname === '/api/admin/time-skip') {
+    try {
+      const body = await parseJsonBody(req, 8 * 1024);
+      const member = resolveMember(req, url);
+      if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效' });
+      const days = Math.max(1, Math.min(60, Math.floor(Number(body?.days) || 10)));
+      const world = loadState(DATA_DIR);
+      const evs = [];
+      const resSkip = fastForwardDays(world, days, { events: evs });
+      saveState(DATA_DIR, world);
+      return sendJson(res, 200, resSkip);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
+  }
 
   // 调试：看某账号最近几条对话（只读，不落盘）
   if (req.method === 'GET' && pathname === '/api/admin/chat-tail') {
@@ -2015,6 +2033,8 @@ export async function handleAdminRoutes(req, res, ctx) {
             debt: Number(a.debt) || 0,
             servant: Boolean(a.servant),
             pregnancy: a.pregnancy || null,
+            pregnancyText: a.pregnancy && !a.pregnancy.born ? formatPregnancy(a.pregnancy.days) : null,
+            pregnancyStage: a.pregnancy && !a.pregnancy.born ? pregnancyStageInfo(a.pregnancy.days).label : null,
             goals: Array.isArray(a.goals) ? a.goals : [],
           }));
         const recentReceipts = Array.isArray(world.flags?.recentReceipts) ? world.flags.recentReceipts : [];
@@ -2061,6 +2081,8 @@ export async function handleAdminRoutes(req, res, ctx) {
             placeName: world.places?.[a.location]?.name || '后院暖阁',
             pregnancy: a.pregnancy || null,
             pregnancyMonth: a.pregnancy && !a.pregnancy.born ? Math.floor((a.pregnancy.days || 0) / 30) : null,
+            pregnancyText: a.pregnancy && !a.pregnancy.born ? formatPregnancy(a.pregnancy.days) : null,
+            pregnancyStage: a.pregnancy && !a.pregnancy.born ? pregnancyStageInfo(a.pregnancy.days).label : null,
             children: a.children || [],
             intimacy: a.intimacy || null,
             day: m.day || 1,

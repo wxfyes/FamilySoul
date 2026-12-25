@@ -179,8 +179,19 @@ export function buildCapitalPlaces(world) {
       kind: '园林',
       use: 'garden',
       access: 'family_private',
-      exits: ['palace_qianqing'],
+      exits: ['palace_qianqing', 'palace_changle'],
       desc: '大内禁苑，奇石罗列，古柏参天。万春亭倒映碧波，供天子闲庭信步与御前赐宴。',
+    },
+    palace_changle: {
+      id: 'palace_changle',
+      name: '紫禁城·长乐宫（嘉宁公主寝宫）',
+      parent: null,
+      city: '京城',
+      kind: '公主寝宫',
+      use: 'private_room',
+      access: 'family_private',
+      exits: ['palace_garden', 'palace_qianqing'],
+      desc: '大乾皇妹嘉宁公主萧清欢所居玉殿，朱栏碧瓦，庭植海棠与绿萼梅，书画琴瑟齐备，清雅尊贵。',
     },
 
     // ═══ 2. 京师赐第：一品提督府邸（九进宏制） ═══
@@ -376,6 +387,52 @@ export function buildCapitalPlaces(world) {
     capProp.status = '一品赐第';
     capProp.city = '京城';
     capProp.staffIds = Array.from(new Set([...(capProp.staffIds || []), 'staff_bj_butler', 'staff_bj_guard_leader', 'staff_bj_doorkeeper', 'staff_bj_chef']));
+  }
+
+  // 补齐大乾皇室金枝：嘉宁公主·萧清欢（天子萧景隆嫡亲皇妹，常驻紫禁城长乐宫，待天子赐婚）
+  if (!world.actors.princess_jianing) {
+    world.actors.princess_jianing = {
+      id: 'princess_jianing',
+      name: '萧清欢',
+      label: '嘉宁公主',
+      title: '嘉宁公主',
+      role: '大乾嘉宁公主',
+      gender: 'female',
+      age: 19,
+      noble: true,
+      royal: true,
+      city: '京城',
+      location: 'palace_changle',
+      home: 'palace_changle',
+      faction: 'court',
+      alias: ['公主', '嘉宁公主', '皇妹', '清欢', '萧清欢', '长乐宫公主'],
+      family: { brother: 'emperor' },
+      desc: '大乾皇室金枝，当今天子萧景隆嫡亲皇妹，封号「嘉宁公主」。年方十九，端庄明艳而灵动聪慧，精于诗画音律与棋局；早闻水陆提督太子太保王甯扫荡两淮、匡扶社稷之威名，心怀钦慕。',
+      relations: {
+        husband: { trust: 68, desire: 35, fear: 0, grievance: 0, favor: 72 },
+      },
+      schedule: [
+        { at: 8, do: '在御花园赏海棠品晨露茶', place: 'palace_garden' },
+        { at: 10, do: '往乾清宫向皇兄请安问政', place: 'palace_qianqing' },
+        { at: 13, do: '回长乐宫临帖读诗小憩', place: 'palace_changle' },
+        { at: 16, do: '在御花园万春亭抚琴弈棋', place: 'palace_garden' },
+        { at: 19, do: '回长乐宫用晚膳剪烛看书', place: 'palace_changle' },
+      ],
+    };
+    world.bonds = world.bonds || {};
+    world.bonds.emperor = world.bonds.emperor || {};
+    world.bonds.princess_jianing = world.bonds.princess_jianing || {};
+    world.bonds.emperor.princess_jianing = { type: '皇兄妹', score: 92 };
+    world.bonds.princess_jianing.emperor = { type: '皇兄妹', score: 92 };
+    added++;
+  } else {
+    const pr = world.actors.princess_jianing;
+    pr.alias = Array.isArray(pr.alias) && pr.alias.length ? pr.alias : ['公主', '嘉宁公主', '皇妹', '清欢', '萧清欢', '长乐宫公主'];
+    pr.royal = true;
+    pr.noble = true;
+    if (!pr.location || !world.places?.[pr.location]) {
+      pr.location = pr.household ? (pr.home && world.places?.[pr.home] ? pr.home : 'capital_mansion__main') : 'palace_changle';
+    }
   }
 
   return added;

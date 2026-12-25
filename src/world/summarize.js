@@ -9,6 +9,7 @@ import { recentActivities } from './actors.js';
 import { recallMemories } from './memory.js';
 import { getHusbandOfficialInfo, ensureOfficialCredentials } from './items.js';
 import { isSameLocation } from './position.js';
+import { formatPregnancy, pregnancyStageInfo } from './pregnancy.js';
 
 function money(assets) {
   const parts = [];
@@ -340,18 +341,18 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
       /* 忽略 */
     }
 
-    // 身孕：怀上了就一直跟着她，不会聊完就没
+    // 身孕：怀上了就一直跟着她，精准展示月天周与医学阶段，杜绝早孕乱写胎动
     try {
       const pregs = Object.values(world.actors || {}).filter((a) => a?.pregnancy && !a.pregnancy.born);
       if (pregs.length > 0) {
         lines.push(
           `【身孕】${pregs
             .map((a) => {
-              const d = Number(a.pregnancy.days) || 0;
-              const m = Math.floor(d / 30);
-              return `${a.name}（怀上约${m}个月${d >= 120 ? '，已显怀' : ''}）`;
+              const d = Number(a.pregnancy.days) || 1;
+              const st = pregnancyStageInfo(d);
+              return `${a.name}（${formatPregnancy(d)}，${st.summary}）`;
             })
-            .join('、')}`,
+            .join('；')}`,
         );
       }
     } catch {

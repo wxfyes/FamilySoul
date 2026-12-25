@@ -69,13 +69,13 @@ export const PROTECTED_FEMALES = new Set([
  */
 export function isProtectedFemale(world, a) {
   if (!a) return false;
-  if (PROTECTED_FEMALES.has(a.id)) return true;
+  if (PROTECTED_FEMALES.has(a.id) || a.royal || a.id === 'princess_jianing') return true;
   const nm = String(a.name || '');
-  if (/沈婉儿|林芸娘|崔婉宁|杨采儿|紫嫣|刘文霞|小翠/.test(nm)) return true;
+  if (/沈婉儿|林芸娘|崔婉宁|杨采儿|紫嫣|刘文霞|小翠|萧清欢/.test(nm)) return true;
   if (a.household === true || a.spouse === 'husband') return true;
   if (a.origin === 'preset') return true;
   const roleText = String(a.role || '');
-  if (/千金|小姐|闺秀|才女|花魁|花魁娘子|行首|如夫人|大娘子|侧室|妾室|掌柜娘子/.test(roleText)) return true;
+  if (/公主|郡主|太后|皇后|千金|小姐|闺秀|才女|花魁|花魁娘子|行首|如夫人|大娘子|侧室|妾室|掌柜娘子/.test(roleText)) return true;
   return false;
 }
 

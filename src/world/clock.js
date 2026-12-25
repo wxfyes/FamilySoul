@@ -28,6 +28,7 @@ import { runAging } from './aging.js';
 import { runMigration, settleMigrants } from './migration.js';
 import { evictTrespassers } from './dwelling.js';
 import { roomForHour, routineFor } from './room-life.js';
+import { formatPregnancy, buildWanerCareText } from './pregnancy.js';
 import { advanceWorldTick } from './tick.js';
 import { reconcileMoney } from './ledger.js';
 import { pruneForeignRooms, buildPremises, buildCourts, settleItinerants } from './residence.js';
@@ -324,11 +325,11 @@ export function buildMorningReport(world) {
   incomeTotal = Math.max(85.0, Math.round(incomeTotal * 100) / 100);
   const highlightText = highlights.length > 0 ? `；其中【商情进项】：${highlights.slice(0, 2).join('；')}` : '';
 
-  // 身孕喜讯汇报
+  // 身孕喜讯汇报（精准月天周，告别第30~59天死卡「1个月」）
   const pregs = Object.values(world.actors || {}).filter((a) => a?.pregnancy && !a.pregnancy.born);
   let pregText = '';
   if (pregs.length > 0) {
-    pregText = `，后院${pregs.map(a => `${a.name}娘子已有喜${Math.floor((a.pregnancy.days || 0) / 30)}个月`).join('、')}`;
+    pregText = `，后院${pregs.map((a) => `${a.name}娘子已${formatPregnancy(a.pregnancy.days)}`).join('、')}`;
   }
 
   // ⑧ 婉儿早膳动态：婉儿在府且无怨怼才备早膳，否则不假借其名
@@ -2598,8 +2599,8 @@ function advanceHour(world, events, nowMs) {
         speaker: '正妻·婉儿',
         actorId: 'waner',
         reason: 'night_care',
-        text: '【正妻·婉儿】：相公在外奔波一整日，今儿腹中孩儿又踢了妾身两回，小翠已煨好了热鸡汤。夜深露重，相公早些回东厢房歇息吧。',
-        place: '临江·王宅·正房',
+        text: buildWanerCareText(world, { isNight: true }),
+        place: '临江·提督王府·正房',
       },
       {
         speaker: '二房·芸娘',
@@ -2749,13 +2750,13 @@ export function dispatchNaturalProactive(world, now = Date.now()) {
       place: '运河码头三层大酒楼',
       isLetter: true,
     },
-    // 2. 正妻·沈婉儿 · 后宅温存关心
+    // 2. 正妻·沈婉儿 · 后宅温存关心（严格按真实孕周分阶段，绝不早孕胡写胎动）
     {
       speaker: '正妻·婉儿',
       actorId: 'waner',
       reason: 'wife_care',
-      text: '【正妻·婉儿】：相公在外奔波劳碌，今儿腹中孩儿又踢了妾身两遭。妾身吩咐小翠煨好了一盅参芪老鸭汤，相公早些回房歇歇脚吧。',
-      place: '临江·王宅·正房',
+      text: buildWanerCareText(world, { isNight: false }),
+      place: '临江·提督王府·正房',
       isLetter: true,
     },
     // 3. 鑫雅阁 · 掌柜钱书办
@@ -2855,7 +2856,15 @@ export function dispatchNaturalProactive(world, now = Date.now()) {
       .map((c) => `${c.fromId}_${String(c.messages?.[0]?.text || '').slice(0, 20)}`)
   );
 
-  // 严格过滤：在场之人不递信、同府同室不递信、未结案重复事项不递信
+  // 48 小时同文本去重冷却，防止机械复读同一模板信
+  const recentLetters = Array.isArray(world.flags.recentLetterKeys) ? world.flags.recentLetterKeys : [];
+  const recentActiveKeys = new Set(
+    recentLetters
+      .filter((x) => x && (now - (Number(x.at) || 0)) < 48 * 3600 * 1000)
+      .map((x) => x.key)
+  );
+
+  // 严格过滤：在场之人不递信、同府同室不递信、未结案重复事项不递信、48小时内不复读同信
   const validCandidates = pool.filter((p) => {
     // 1. 发信人就在眼前现场：绝对严禁递信！
     if (p.actorId && hereIds.has(p.actorId)) return false;
@@ -2866,9 +2875,9 @@ export function dispatchNaturalProactive(world, now = Date.now()) {
     if (/杨府/.test(husPlaceName) && (/采儿|杨慎之/.test(p.speaker || '') || p.actorId === 'yangzhenhua')) return false;
     // 3. 相公在王宅正房，正房大娘子婉儿绝不递信
     if (/正房/.test(husPlaceName) && (/婉儿/.test(p.speaker || '') || p.actorId === 'waner')) return false;
-    // 4. 内容排重：同一件事情如果还在等待回复，绝对严禁重复推送
+    // 4. 内容排重：同一件事情如果还在等待回复或48小时内已发过，绝不重复推送
     const cKey = `${p.actorId}_${p.text.slice(0, 20)}`;
-    if (pendingKeys.has(cKey)) return false;
+    if (pendingKeys.has(cKey) || recentActiveKeys.has(cKey)) return false;
     return true;
   });
 
@@ -2879,9 +2888,9 @@ export function dispatchNaturalProactive(world, now = Date.now()) {
   const round = Number(world.flags.proactiveRound) || 0;
   const pick = { ...validCandidates[round % validCandidates.length] };
 
-  // 🛡️ 权威归宿锚定：发信人若是杨采儿，地点100%强制为杨府，绝不可错填为官衙公堂
+  // 🛡️ 权威归宿锚定：已入府杨采儿在提督王府正房暖阁，未嫁前在杨府
   if (pick.actorId === 'yangzhenhua' || pick.speaker?.includes('杨采儿')) {
-    pick.place = '杨府';
+    pick.place = world.actors?.yangzhenhua?.household ? '临江·提督王府·正房暖阁' : '杨府';
   }
 
   const queued = queueProactive(world, {
@@ -2894,9 +2903,94 @@ export function dispatchNaturalProactive(world, now = Date.now()) {
   if (queued) {
     world.flags.lastNaturalProactiveRealMs = now;
     world.flags.proactiveRound = round + 1;
+    const sentKey = `${pick.actorId}_${pick.text.slice(0, 20)}`;
+    world.flags.recentLetterKeys = [
+      ...recentLetters.filter((x) => x && (now - (Number(x.at) || 0)) < 48 * 3600 * 1000),
+      { key: sentKey, at: now },
+    ].slice(-12);
     return true;
   }
   return false;
+}
+
+/**
+ * 手动快进世界天数（一旬 10 日 / 一月 30 日）：
+ * 逐日推进时钟、孕期与足月分娩、自有产业日结，且不乱搬人、不破坏连续性。
+ */
+export function fastForwardDays(world, daysInput = 10, { events = [] } = {}) {
+  const days = Math.max(1, Math.min(60, Math.floor(Number(daysInput) || 10)));
+  world.clock = world.clock || { day: 1, hour: 8 };
+  const startDay = Number(world.clock.day) || 1;
+  let totalIncome = 0;
+  const births = [];
+  const beforeActors = new Set(Object.keys(world.actors || {}));
+
+  for (let i = 0; i < days; i++) {
+    world.clock.day = (Number(world.clock.day) || 1) + 1;
+    if (world.calendar && Number.isFinite(Number(world.calendar.day))) {
+      world.calendar.day = Number(world.calendar.day) + 1;
+      while (world.calendar.day > 30) {
+        world.calendar.day -= 30;
+        world.calendar.month = (Number(world.calendar.month) || 1) + 1;
+        if (world.calendar.month > 12) {
+          world.calendar.month = 1;
+          world.calendar.year = (Number(world.calendar.year) || 1) + 1;
+        }
+      }
+    }
+    const dayEvs = [];
+    runLifecycle(world, dayEvs, () => {});
+    for (const ev of dayEvs) {
+      events.push(ev);
+      if (ev?.action === 'birth') births.push(ev.payload?.text || '后宅添丁');
+    }
+    // 按日结算相公自有正常营运产业日收益
+    const props = Array.isArray(world.assets?.properties) ? world.assets.properties : [];
+    let dayInc = 0;
+    for (const pr of props) {
+      if (!pr || pr.closed || pr.destroyed) continue;
+      if (pr.owner && pr.owner !== 'husband' && pr.keeper !== 'husband') continue;
+      const inc = Number(pr.incomePerDay) || 0;
+      if (inc > 0) dayInc += inc;
+    }
+    totalIncome += dayInc;
+  }
+
+  totalIncome = Math.round(totalIncome * 100) / 100;
+  if (totalIncome > 0) {
+    world.assets = world.assets || {};
+    world.assets.silver = Math.round(((Number(world.assets.silver) || 0) + totalIncome) * 100) / 100;
+    world.ledger = Array.isArray(world.ledger) ? world.ledger : [];
+    world.ledger.push({
+      day: world.clock.day,
+      hour: Number(world.clock.hour) || 8,
+      delta: totalIncome,
+      balance: world.assets.silver,
+      subject: `时光快进${days}日·名下产业合计净进项`,
+      category: 'income',
+    });
+  }
+
+  for (const [id, a] of Object.entries(world.actors || {})) {
+    if (!beforeActors.has(id) && a?.name) {
+      if (!births.some((b) => b.includes(a.name))) births.push(`${a.role || '喜添新丁'}「${a.name}」诞生`);
+    }
+  }
+
+  const pregSummary = Object.values(world.actors || {})
+    .filter((a) => a?.pregnancy && !a.pregnancy.born)
+    .map((a) => `${a.name}：${formatPregnancy(a.pregnancy.days)}`);
+
+  return {
+    ok: true,
+    daysSkipped: days,
+    fromDay: startDay,
+    toDay: world.clock.day,
+    totalIncome,
+    silver: world.assets?.silver || 0,
+    births,
+    pregnancies: pregSummary,
+  };
 }
 
 /** 只读取当前世界（不推进）*/

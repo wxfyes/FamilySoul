@@ -40,6 +40,7 @@ import { applyAction } from './world/apply.js';
 import { auditAll } from './world/audit.js';
 import { ARC_HINT, arcStepText } from './world/arcs.js';
 import { moveActor, isHumanBound, isSameLocation } from './world/position.js';
+import { formatPregnancyShort } from './world/pregnancy.js';
 import { markHumanSeen, isHumanOnline } from './world/presence.js';
 import { buildTimeline, eventText } from './world/events-view.js';
 import { spendSilver, recentLedger } from './world/ledger.js';
@@ -1418,9 +1419,7 @@ const server = http.createServer(async (req, res) => {
         const intimacyOf = (a) => {
           if (a.gender !== 'female') return '—';
           if (a.pregnancy && !a.pregnancy.born) {
-            const days = Number(a.pregnancy.days || 0);
-            const months = Math.floor(days / 30);
-            return months >= 1 ? `有孕·${months}个月` : `有孕·${days}天`;
+            return `有孕·${formatPregnancyShort(a.pregnancy.days)}`;
           }
           if (a.menses?.on || a.onPeriod) return '月事中';
           const r = a.relations?.husband || {};
@@ -1554,9 +1553,7 @@ const server = http.createServer(async (req, res) => {
 
         const intimacyOf = (a) => {
           if (a.pregnancy && !a.pregnancy.born) {
-            const days = Number(a.pregnancy.days || 0);
-            const months = Math.floor(days / 30);
-            return months >= 1 ? `有孕·${months}个月` : `有孕·${days}天`;
+            return `有孕·${formatPregnancyShort(a.pregnancy.days)}`;
           }
           if (a.menses?.on || a.onPeriod) return '月事中';
           const r = a.relations?.husband || {};
