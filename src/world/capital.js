@@ -10,6 +10,7 @@
  */
 
 import { moveActor } from './position.js';
+import { ensureImperialHarem } from './imperial-harem.js';
 
 /**
  * 京师提督王府九进全景房间规格（21 处大院与厅阁）
@@ -434,6 +435,10 @@ export function buildCapitalPlaces(world) {
       pr.location = pr.household ? (pr.home && world.places?.[pr.home] ? pr.home : 'capital_mansion__main') : 'palace_changle';
     }
   }
+
+  // 补齐紫禁城全景后宫五殿、三皇子亲王、另三位公主、皇后六宫嫔妃及太监宫女
+  const haremRes = ensureImperialHarem(world);
+  added += (haremRes.placesAdded || 0) + (haremRes.actorsAdded || 0);
 
   return added;
 }

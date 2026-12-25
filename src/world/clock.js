@@ -2806,23 +2806,25 @@ export function dispatchNaturalProactive(world, now = Date.now()) {
     },
   ];
 
-  // 7. 慕名倾心：待字闺秀才女与深闺/遇难有夫之妇主动投递香笺求见（按声望与同城自动匹配并在雅室候驾）
+  // 7. 慕名倾心：四界红颜（皇室妃嫔公主 + 官宦贵妇 + 世家千金 + 百姓美妇）主动投递香笺求见幽会
+  const husLoc = world.actors?.husband?.location || 'husband_room';
+  const husPlaceName = world.places?.[husLoc]?.name || husLoc;
+  const inPalace = husLoc.startsWith('palace_');
+
+  // 🛡️ 天牢提审绝对隔离；在紫禁城皇宫内时屏蔽市井商贾信，但【放行大内妃嫔与公主托小太监/宫女暗传的皇室密信】！
+  if (husLoc === 'capital_prison') {
+    return false;
+  }
+
+  let effectivePool = inPalace ? [] : pool;
   try {
-    const admirerMail = pickProactiveAdmirerLetter(world);
+    const admirerMail = pickProactiveAdmirerLetter(world, { preferRoyal: inPalace });
     if (admirerMail) {
-      // 插到轮盘前列，确保红颜主动仰慕信能真实送达相公
-      pool.unshift(admirerMail);
+      effectivePool = [admirerMail, ...effectivePool];
     }
   } catch { /* 忽略 */ }
 
-  // 🛡️ 在场绝对排他铁律：严禁当面当场、就在身旁同处一室的人还搞“飞鸽传书/递信”！
-  const husLoc = world.actors?.husband?.location || 'husband_room';
-  const husPlaceName = world.places?.[husLoc]?.name || husLoc;
-
-  // 🛡️ 皇宫大内与重狱禁地绝对隔离：天子御前议政（紫禁城乾清宫/太和殿等）或天牢提审，市井商贾与外室私信严禁穿透惊扰圣驾！
-  if (husLoc.startsWith('palace_') || husLoc === 'capital_prison') {
-    return false;
-  }
+  if (effectivePool.length === 0) return false;
 
   const hereActors = Object.values(world.actors || {}).filter(
     (a) => a && !a.dead && a.id !== 'husband' && isSameLocation(a.location, husLoc)
@@ -2847,7 +2849,7 @@ export function dispatchNaturalProactive(world, now = Date.now()) {
   );
 
   // 严格过滤：在场之人不递信、同府同室不递信、未结案重复事项不递信、48小时内不复读同信
-  const validCandidates = pool.filter((p) => {
+  const validCandidates = effectivePool.filter((p) => {
     // 1. 发信人就在眼前现场：绝对严禁递信！
     if (p.actorId && hereIds.has(p.actorId)) return false;
     for (const hn of hereNames) {
@@ -2890,6 +2892,23 @@ export function dispatchNaturalProactive(world, now = Date.now()) {
       ...recentLetters.filter((x) => x && (now - (Number(x.at) || 0)) < 48 * 3600 * 1000),
       { key: sentKey, at: now },
     ].slice(-12);
+    // 红颜密信同步写入鸿雁传书信箱，方便相公随时点开直达约见地点幽会
+    if (pick.isLetter && pick.actorId) {
+      try {
+        openCorrespondence(world, {
+          fromId: pick.actorId,
+          fromName: pick.actorName || pick.speaker,
+          to: 'husband',
+          kind: 'letter',
+          privacy: 'private',
+          placeId: pick.placeId || '',
+          placeName: pick.place || '',
+          source: pick.isRoyal ? '大内秘传' : '红颜香笺',
+          text: pick.text,
+          key: `admirer_${pick.actorId}_d${world.clock?.day || 1}`,
+        });
+      } catch { /* 忽略 */ }
+    }
     return true;
   }
   return false;

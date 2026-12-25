@@ -963,53 +963,74 @@ export function executeNarrativeTags({
       }
     } catch { /* 忽略 */ }
 
-    // 8.785 皇室赐婚尚主落账：相公求娶公主且天子应允 / 迎娶嘉宁公主·萧清欢，圣旨入囊、真身入籍王府
+    // 8.785 皇室赐婚尚主落账：支持四位公主（嘉宁/昭阳/永宁/安乐）逐一或全员赐婚入王府后宫！
     try {
       const sayS = String(sayText || '');
       const repS = String(reply || '');
-      const askPrincess = /(?:娶|求娶|迎娶|赐婚|尚主|下聘).{0,8}(?:公主|萧清欢|嘉宁|皇妹)|(?:公主|萧清欢|嘉宁).{0,8}(?:嫁给我|赐婚|赐予我|做我|入府)/.test(sayS);
-      const emperorAgreed = /(?:准奏|准了|朕准|赐婚|指婚|下旨|拟旨|许配|嫁与|朕的皇妹|嘉宁公主|驸马|尚主|良缘|成全)/.test(repS);
+      const askPrincess = /(?:娶|求娶|迎娶|赐婚|尚主|下聘|纳).{0,10}(?:公主|萧清欢|嘉宁|萧明月|昭阳|萧念瑶|永宁|萧晚棠|安乐|皇妹|长公主)|(?:公主|萧清欢|萧明月|萧念瑶|萧晚棠).{0,8}(?:嫁给我|赐婚|赐予我|做我|入府|后宫)/.test(sayS);
+      const emperorAgreed = /(?:准奏|准了|朕准|赐婚|指婚|下旨|拟旨|许配|嫁与|朕的皇妹|嘉宁|昭阳|永宁|安乐|驸马|尚主|良缘|成全|答应|应下|愿意嫁)/.test(repS);
       if (askPrincess && emperorAgreed) {
         const wP = loadState(dataDir);
-        const princess = wP.actors?.princess_jianing;
-        if (princess && !princess.dead && !princess.household) {
+        const ALL_PRINCESSES = [
+          { id: 'princess_jianing', label: '嘉宁公主', name: '萧清欢', re: /嘉宁|清欢/ },
+          { id: 'princess_zhaoyang', label: '昭阳长公主', name: '萧明月', re: /昭阳|长公主|明月/ },
+          { id: 'princess_yongning', label: '永宁公主', name: '萧念瑶', re: /永宁|念瑶|小公主/ },
+          { id: 'princess_anle', label: '安乐公主', name: '萧晚棠', re: /安乐|晚棠/ },
+        ];
+        const wantAll = /(?:所有公主|全部公主|四位公主|众公主|几位公主|都嫁|全纳|全都赐)/.test(sayS);
+        let targets = wantAll
+          ? ALL_PRINCESSES
+          : ALL_PRINCESSES.filter((p) => p.re.test(sayS) || p.re.test(repS));
+        if (targets.length === 0) {
+          // 未指明哪位公主时，默认取第一位尚未入府的公主
+          const firstFree = ALL_PRINCESSES.find((p) => wP.actors?.[p.id] && !wP.actors[p.id].household);
+          if (firstFree) targets = [firstFree];
+        }
+        const marriedNow = [];
+        const chamber = wP.places?.capital_mansion__main ? 'capital_mansion__main' : (wP.places?.wang_mansion__main_room ? 'wang_mansion__main_room' : 'husband_room');
+        for (const tp of targets) {
+          const pr = wP.actors?.[tp.id];
+          if (!pr || pr.dead || pr.household) continue;
           const resMarry = executeMarriageAlliance(wP, {
-            wifeId: 'princess_jianing',
+            wifeId: tp.id,
             status: '平妻',
-            rank: '皇室金枝·嘉宁公主（正室平妻）',
-            chamber: wP.places?.capital_mansion__main ? 'capital_mansion__main' : (wP.places?.wang_mansion__main_room ? 'wang_mansion__main_room' : 'husband_room'),
+            rank: `皇室金枝·${tp.label}（正室平妻）`,
+            chamber,
             dowry: 2000,
             day: Number(wP.clock?.day) || 1,
           });
           if (resMarry?.ok) {
-            princess.title = '嘉宁公主·正室平妻';
-            princess.royal = true;
-            const decreeName = '《大乾皇帝钦赐·嘉宁公主萧清欢下嫁驸马圣旨》';
-            if (!itemsOf(wP, 'husband').some((it) => it && String(it.name || '').includes('嘉宁公主') && String(it.name || '').includes('圣旨'))) {
+            pr.title = `${tp.label}·正室平妻`;
+            pr.royal = true;
+            const decreeName = `《大乾皇帝钦赐·${tp.label}${tp.name}下嫁驸马圣旨》`;
+            if (!itemsOf(wP, 'husband').some((it) => it && String(it.name || '').includes(tp.label) && String(it.name || '').includes('圣旨'))) {
               addItem(wP, {
                 name: decreeName,
                 kind: '圣旨',
                 holder: 'husband',
-                note: '奉天承运皇帝诏曰：太子太保兼江南水陆提督王甯忠勇冠绝、屡建奇功，特将皇妹嘉宁公主萧清欢指婚下嫁，赐白银二千两为皇家妆奁，永结秦晋之好，钦此！',
+                note: `奉天承运皇帝诏曰：太子太保兼江南水陆提督王甯忠勇冠绝、屡建奇功，特将${tp.label}${tp.name}指婚下嫁，赐白银二千两为皇家妆奁，永结秦晋之好，钦此！`,
                 from: '紫禁城乾清宫·天子萧景隆御笔朱批',
                 day: Number(wP.clock?.day) || 1,
               });
             }
             wP.assets = wP.assets || {};
             wP.assets.silver = Math.round(((Number(wP.assets.silver) || 0) + 2000) * 100) / 100;
-            wP.flags = wP.flags || {};
-            wP.flags.princessBetrothed = true;
             addMemory(wP, {
-              text: `第${wP.clock?.day || 1}日，天子萧景隆颁下御笔赐婚圣旨，将皇妹嘉宁公主萧清欢指婚下嫁相公王甯为正室平妻，赐皇家妆奁白银两千两，京师与江南举国同庆。`,
-              about: ['husband', 'emperor', 'princess_jianing'],
+              text: `第${wP.clock?.day || 1}日，天子萧景隆颁下御笔赐婚圣旨，将${tp.label}${tp.name}指婚下嫁相公王甯为正室平妻，赐皇家妆奁白银两千两，举国同庆。`,
+              about: ['husband', 'emperor', tp.id],
               visible: 'public',
               kind: 'major',
               day: Number(wP.clock?.day) || 1,
             });
-            syncAutoChronicle(wP);
-            saveState(dataDir, wP);
-            reply += `\n【赐婚圣旨落地】${decreeName} 已入随身行囊！皇家妆奁白银 2000 两入库，嘉宁公主·萧清欢正式立籍王府！`;
+            marriedNow.push(`${tp.label}·${tp.name}`);
           }
+        }
+        if (marriedNow.length > 0) {
+          wP.flags = wP.flags || {};
+          wP.flags.princessBetrothed = true;
+          syncAutoChronicle(wP);
+          saveState(dataDir, wP);
+          reply += `\n【赐婚圣旨落地】${marriedNow.join('、')} 赐婚圣旨已入随身行囊！皇家妆奁白银 ${marriedNow.length * 2000} 两入库，正式立籍王府后宫！`;
         }
       }
     } catch (errPr) { console.warn('[Marriage] 皇室赐婚落账异常:', errPr.message); }

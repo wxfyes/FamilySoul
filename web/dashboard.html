@@ -861,6 +861,7 @@
         <span class="pill primary"><span class="pill-dot"></span>世界 <b id="h-clock">—</b></span>
         <button class="btn" style="padding:3px 9px;font-size:12px" onclick="skipWorldDays(10)" title="推进一旬（10世界日），同步演化孕期与产业日结">⏩ 过十日</button>
         <button class="btn" style="padding:3px 9px;font-size:12px" onclick="skipWorldDays(30)" title="推进一月（30世界日），同步演化孕期与产业日结">⏩ 过一月</button>
+        <button class="btn" style="padding:3px 9px;font-size:12px;border-color:rgba(244,63,94,0.45);color:#fda4af" onclick="triggerAdmirerLetter()" title="让一位慕名红颜（皇室妃嫔公主/官宦贵妇/世家千金/百姓美妇）主动给你发来密信邀约幽会">💌 收红颜密信</button>
         <span class="pill">时空 <b id="h-epoch">—</b></span>
         <span class="pill info">体检 <b id="h-audit">—</b></span>
         <span class="pill muted" id="h-updated">—</span>
@@ -1582,6 +1583,25 @@ async function doFiscalDonate(amount) {
     load();
   } catch (e) {
     alert('请求异常：' + e.message);
+  }
+}
+
+async function triggerAdmirerLetter() {
+  const tk = token();
+  if (!tk) { alert('请先输入并保存通行令牌'); return; }
+  try {
+    const r = await fetch(`/api/admin/admirer/letter?token=${encodeURIComponent(tk)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const d = await r.json();
+    if (!d.ok) { alert(d.error || '暂无新密信'); return; }
+    const m = d.mail || {};
+    alert(`💌 新收密信：${m.speaker || ''}\n📍 约见地点：${m.place || ''}\n\n${m.text || ''}\n\n（已同步送入手机端聊天与鸿雁传书信箱，可直接点过去幽会！）`);
+    load();
+  } catch (e) {
+    alert('触发密信异常：' + e.message);
   }
 }
 

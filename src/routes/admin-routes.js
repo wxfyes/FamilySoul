@@ -13,6 +13,8 @@ import { roomForHour } from '../world/room-life.js';
 import { peek, buildMorningReport, refreshPropertyIncomes, queueProactive, fastForwardDays } from '../world/clock.js';
 import { formatPregnancy, pregnancyStageInfo } from '../world/pregnancy.js';
 import { FISCAL_CATALOG, computeFiscalProjection, applyFiscalPolicy, donateToTreasury } from '../world/treasury-reform.js';
+import { pickProactiveAdmirerLetter } from '../world/admirer.js';
+import { openCorrespondence } from '../world/correspondence.js';
 import { detectDrift, collectDrifters, buildDriftPrompt, applyPlacements } from '../world/society.js';
 import { readRecentEvents, shichenOf, saveState, worldDate, loadState } from '../world/state.js';
 import { buildStateSummary } from '../world/summarize.js';
@@ -171,6 +173,37 @@ export async function handleAdminRoutes(req, res, ctx) {
       const r = donateToTreasury(world, body?.amount, { by: member.actor || 'husband' });
       if (r.ok) saveState(DATA_DIR, world);
       return sendJson(res, r.ok ? 200 : 400, r);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
+  }
+
+  // 立即触发一封四界红颜（皇室妃嫔公主/官宦/世家/百姓）主动香笺密信：POST /api/admin/admirer/letter
+  if (req.method === 'POST' && pathname === '/api/admin/admirer/letter') {
+    try {
+      const body = await parseJsonBody(req, 8 * 1024);
+      const member = resolveMember(req, url);
+      if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效' });
+      const world = loadState(DATA_DIR);
+      const mail = pickProactiveAdmirerLetter(world, {
+        forceAnyCity: true,
+        preferRoyal: Boolean(body?.preferRoyal),
+      });
+      if (!mail) return sendJson(res, 200, { ok: false, error: '当前四界红颜皆已在侧或已入府，暂无未投书佳人' });
+      queueProactive(world, { ...mail, fallback: mail.text, type: 'proactive', force: true });
+      openCorrespondence(world, {
+        fromId: mail.actorId,
+        fromName: mail.actorName || mail.speaker,
+        to: 'husband',
+        kind: 'letter',
+        privacy: 'private',
+        placeId: mail.placeId || '',
+        placeName: mail.place || '',
+        source: mail.isRoyal ? '大内秘传' : '红颜香笺',
+        text: mail.text,
+      });
+      saveState(DATA_DIR, world);
+      return sendJson(res, 200, { ok: true, mail });
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: err.message });
     }

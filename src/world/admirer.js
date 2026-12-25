@@ -13,7 +13,10 @@ import { moveActor } from './position.js';
 // 受保护的正牌核心女性（绝不改名、绝不误删）
 const CORE_FEMALE_IDS = new Set([
   'waner', 'yunnia', 'yunniang', 'yangzhenhua', 'yangcaiyun', 'liuwenxia',
-  'zhanjing', 'xiaocui', 'suyingxue', 'princess_jianing', 'npc_5',
+  'zhanjing', 'xiaocui', 'suyingxue', 'princess_jianing', 'princess_zhaoyang',
+  'princess_yongning', 'princess_anle', 'empress_shen', 'consort_guifei',
+  'consort_shufei', 'consort_defei', 'consort_lanfei', 'consort_meipin',
+  'maid_yuzhu', 'maid_qingshuang', 'maid_yunluo', 'npc_5',
   '临江_gentry_1_小姐', '江陵_gentry_2_小姐',
 ]);
 
@@ -129,9 +132,150 @@ const PRESET_ADMIRERS = [
     marital: 'married',
     spouseName: '林主事（外放察查）',
     admirerType: 'married_lady',
+    tier: 'official',
     desc: '京师户部小吏之妻，冷艳高挑、风姿动人。夫君懦弱惧怕崔党常年外派避祸，她独守空闺且暗中握有崔党侵吞度支的旁证，一心想投靠威权赫赫的太子太保。',
     letterTitle: '翠微茶楼密呈暗账求见',
     letterText: '【京官少夫人·裴凝霜】：（密折香笺）太保大人亲启：妾身裴凝霜，夫君远调外省，家中反遭崔党爪牙暗中威逼。妾身手头藏有几页崔府钱粮暗单，愿亲手奉与大人，只求大人庇佑妾身周全。今夜翠微茶楼厢房候驾，万望亲临。',
+  },
+  {
+    id: 'admirer_linwanqing',
+    name: '林婉清',
+    role: '侍郎府年轻二夫人',
+    gender: 'female',
+    age: 24,
+    city: '京城',
+    location: 'capital_teahouse',
+    home: 'capital_teahouse',
+    marital: 'married',
+    spouseName: '赵老侍郎（年迈卧病）',
+    admirerType: 'married_lady',
+    tier: 'official',
+    desc: '京师礼部老侍郎新纳不久的年轻如夫人，冰肌玉骨、眉眼含春。老夫年逾花甲久病卧榻，她独守空闺寂寞难耐，自宫宴遥见英武挺拔的太子太保后朝思暮想，甘冒大险托心腹丫鬟暗递香笺邀约私会。',
+    letterTitle: '翠微茶楼雅阁暗约私叙',
+    letterText: '【侍郎府二夫人·林婉清】：（熏香粉笺）王太保大人台鉴：妾身林婉清，前日御宴遥见大人风神如玉，归府后竟夜夜难眠。府中老迈冷清，妾身借口出门上香，此刻正在京城翠微茶楼二楼幽阁独酌，大人可愿过来陪妾身说几句体己话？',
+  },
+  {
+    id: 'admirer_songzhilan',
+    name: '宋芷兰',
+    role: '两淮盐运使千金',
+    gender: 'female',
+    age: 19,
+    city: '临江府',
+    location: 'linjiang_pavilion',
+    home: 'linjiang_pavilion',
+    marital: 'unmarried',
+    admirerType: 'maiden',
+    tier: 'official',
+    desc: '两淮盐运使宋大人嫡女，容貌明艳、性子直爽大胆，看不上满城纨绔，只倾心手握重兵又富甲天下的水陆提督王甯。',
+    letterTitle: '听雨画舫香帖邀酒',
+    letterText: '【盐运使千金·宋芷兰】：（朱砂洒金帖）王大帅亲启：听闻大帅整顿两淮盐政、威震江南，芷兰佩服得紧！今儿包下了临江·听雨画舫顶层雅座，温了十年女儿红，大帅若不敢来，莫非怕了小女子不成？',
+  },
+  {
+    id: 'admirer_chucijing',
+    name: '楚辞镜',
+    role: '姑苏丝绸世家少奶奶',
+    gender: 'female',
+    age: 25,
+    city: '临江府',
+    location: 'linjiang_rouge',
+    home: 'linjiang_rouge',
+    marital: 'married',
+    spouseName: '陆大少（出海通商经年未归）',
+    admirerType: 'married_lady',
+    tier: 'gentry',
+    desc: '江南第一丝绸世家年轻少奶奶，气质雍容慵懒、曲线玲珑，夫君出海贩丝两年杳无音信。她独掌家业疲惫寂寞，对能护她周全的男儿王甯芳心暗动。',
+    letterTitle: '凝香阁苏绣香囊暗许',
+    letterText: '【丝绸世家少奶奶·楚辞镜】：（苏绣鸳鸯香囊附信）提督大人安好：妾身楚辞镜，商船蒙大人水师护航才免遭海盗劫掠。这份大恩无以为报，妾身此刻在临江·凝香阁内堂备了江南细点与私藏好酒，愿亲自斟盏谢恩，望大人赏光一叙。',
+  },
+  {
+    id: 'admirer_baizhiruo',
+    name: '白芷若',
+    role: '城南药庐清纯医女',
+    gender: 'female',
+    age: 19,
+    city: '临江府',
+    location: 'linjiang_embroidery',
+    home: 'linjiang_embroidery',
+    marital: 'unmarried',
+    admirerType: 'maiden',
+    tier: 'commoner',
+    desc: '城南济世药庐老中医的孙女，素衣清丽、眉目如画，精通调理脉象与安神香方。感念提督剿匪护城之恩，暗生情愫却羞于直白表露。',
+    letterTitle: '锦绣坊赠安神香袋求见',
+    letterText: '【清纯医女·白芷若】：（药香素笺）王大人钧安：民女白芷若听说大人近日军政操劳常熬夜，特采山中合欢花与龙涎配了安神香包。不敢惊动王府大门，此刻正在临江·锦绣坊内堂候着，大人得空过来取可好？',
+  },
+  {
+    id: 'admirer_jiangliusu',
+    name: '江流苏',
+    role: '运河画舫绝色琴师',
+    gender: 'female',
+    age: 22,
+    city: '临江府',
+    location: 'linjiang_pavilion',
+    home: 'linjiang_pavilion',
+    marital: 'unmarried',
+    admirerType: 'maiden',
+    tier: 'commoner',
+    desc: '名动两淮的清冷琴师，卖艺不卖身，王孙公子千金难求一曲，唯独倾慕平定江淮的英雄王甯，愿为他独奏《凤求凰》。',
+    letterTitle: '听雨画舫独奏凤求凰',
+    letterText: '【画舫琴师·江流苏】：（冰弦诗笺）王大帅台鉴：流苏平生只敬真英雄。今夜运河月色极好，流苏已遣散旁人，在临江·听雨画舫为您一人留了窗前茶席与一曲《凤求凰》，大帅可愿孤身赴约？',
+  },
+];
+
+/** 皇室后宫主动密信配置（四位公主 + 三位寂寞勾引太保的绝色妃嫔，由小太监/宫女暗传） */
+const ROYAL_ADMIRER_LETTERS = [
+  {
+    id: 'consort_guifei',
+    name: '柳如眉',
+    role: '大内宸贵妃',
+    city: '京城',
+    location: 'palace_yikun',
+    admirerType: 'imperial_consort',
+    text: '【宸贵妃·柳如眉】：（贴身宫女云萝暗塞香帕密笺）“太保大人……皇上日日忙于朝政，翊坤宫冷清得紧。前日殿前见大人英武霸气，本宫这两夜竟辗转难眠。今儿午后宫里人少，本宫在紫禁城·翊坤宫偏殿温好了桂花酿，大人敢不敢来陪本宫说会儿私房话？”',
+  },
+  {
+    id: 'consort_meipin',
+    name: '秦嫣然',
+    role: '大内梅美人',
+    city: '京城',
+    location: 'palace_garden',
+    admirerType: 'imperial_consort',
+    text: '【梅美人·秦嫣然】：（小太监小春子鬼祟递上胭脂印密信）“王大帅冤家！这吃人的深宫快把奴家憋疯了！听闻大帅威猛无比、最疼女人，奴家今夜戌时偷偷在紫禁城·御花园万春亭假山后候着，小春子在亭外把风——大帅要是真男人，就过来抱抱奴家！”',
+  },
+  {
+    id: 'consort_shufei',
+    name: '苏凝香',
+    role: '大内淑妃',
+    city: '京城',
+    location: 'palace_yikun',
+    admirerType: 'imperial_consort',
+    text: '【淑妃·苏凝香】：（江南宣纸细字密笺）“王大人安好：妾身虽居深宫，梦里却常回江南烟雨。听闻大人亦是江南豪杰，妾身备了故乡新到的明前碧螺春，此刻在紫禁城·翊坤宫西暖阁静候，不知大人可愿移步一叙乡情？”',
+  },
+  {
+    id: 'princess_zhaoyang',
+    name: '萧明月',
+    role: '大乾昭阳长公主',
+    city: '京城',
+    location: 'palace_chuxiu',
+    admirerType: 'imperial_princess',
+    text: '【昭阳长公主·萧明月】：（金丝玉笺）“太子太保亲启：满朝文武皆是庸碌之辈，唯独王甯你有几分雄主气概。本宫在紫禁城·储秀宫摆下珍珑残局，顺便有几桩扳倒崔党的宫闱密闻要当面与你说——快些过来，别叫本宫等急了。”',
+  },
+  {
+    id: 'princess_yongning',
+    name: '萧念瑶',
+    role: '大乾永宁公主',
+    city: '京城',
+    location: 'palace_garden',
+    admirerType: 'imperial_princess',
+    text: '【永宁公主·萧念瑶】：（海棠花瓣夹信）“王大帅！皇兄天天夸你英勇无双，本公主听得耳朵都起茧啦，今儿非要亲眼瞧瞧你到底有多厉害！我已经在紫禁城·御花园万春亭等你啦，快过来给我讲讲剿匪的故事，不许爽约！”',
+  },
+  {
+    id: 'princess_anle',
+    name: '萧晚棠',
+    role: '大乾安乐公主',
+    city: '京城',
+    location: 'palace_changle',
+    admirerType: 'imperial_princess',
+    text: '【安乐公主·萧晚棠】：（素雅琴谱笺）“王大人尊前：晚棠久仰大人大义风姿，新谱了一首《江南春晓》，却总觉少了知音品评。此刻正在紫禁城·长乐宫偏殿焚香抚琴，若大人下朝得闲，可愿移步听晚棠弹奏一曲？”',
   },
 ];
 
@@ -328,57 +472,112 @@ export function purifyWorldBeauties(world) {
     }
   }
 
-  return { removedClones, renamed, relocated, fixedSpouses, addedAdmirers };
+  // 4. 彻底清街：将青石板长街上成群晃悠的家丁、护院、门房、侍卫、私兵归位各自府邸门房/校场/商号值守，
+  //    并将待罪阶下囚（如旧县衙典吏随科 npc_4）收归县衙男牢，不再在大街上瞎逛
+  const guardPosts = [
+    'husband_room__gate',
+    'husband_room__front',
+    'husband_room__servant',
+    'yang_mansion__gate',
+    'canal_restaurant',
+    'tea_house',
+  ].filter((pid) => world.places[pid]);
+  let guardIdx = 0;
+  let guardsRelocated = 0;
+
+  for (const [id, a] of Object.entries(world.actors)) {
+    if (!a || a.dead || id === 'husband') continue;
+    const role = String(a.role || '');
+    // 待罪阶下囚绝不可在青石板长街游荡
+    if ((/待罪|阶下囚|罪犯|钦犯/.test(role) || a.jailed) && a.location === 'street') {
+      const jail = world.places.jail_male ? 'jail_male' : (world.places.capital_prison ? 'capital_prison' : null);
+      if (jail) {
+        a.location = jail;
+        guardsRelocated++;
+      }
+      continue;
+    }
+    // 家丁、护院、门房、亲兵、私兵：统一离开青石板长街，归位府邸大门/值房/商号护卫岗
+    if (/家丁|护院|门房|侍卫|亲兵|私兵|护卫/.test(role) && a.location === 'street') {
+      const ownHome = a.home && a.home !== 'street' && world.places[a.home] ? a.home : null;
+      const dest = ownHome || guardPosts[guardIdx++ % Math.max(1, guardPosts.length)] || 'husband_room__gate';
+      if (world.places[dest]) {
+        a.location = dest;
+        if (!a.home || a.home === 'street') a.home = dest;
+        const restSpot = world.places.husband_room__servant ? 'husband_room__servant' : dest;
+        a.schedule = [
+          { at: 7, do: '在府门值房执勤巡守', place: dest },
+          { at: 14, do: '巡查院落库房与门禁', place: dest },
+          { at: 21, do: '轮班回下房歇息', place: restSpot },
+        ];
+        guardsRelocated++;
+      }
+    }
+  }
+
+  return { removedClones, renamed, relocated, fixedSpouses, addedAdmirers, guardsRelocated };
 }
 
 /**
- * 慕名倾心：挑选一位尚未入府、同城（或近邻）的待字闺秀/有夫之妇，生成主动投书约见素材，并将她安排在约见雅地候驾
+ * 四界红颜主动投书约见引擎（皇室妃嫔/公主 + 官宦贵妇 + 世家千金 + 百姓良家少妇）
+ * 自动将佳人安排在约见地点候驾，并可同步写入鸿雁传书信箱，相公直接点开即可赴约幽会！
  */
-export function pickProactiveAdmirerLetter(world) {
+export function pickProactiveAdmirerLetter(world, { forceAnyCity = false, preferRoyal = false } = {}) {
   const rep = Number(world.reputation) || 50;
-  if (rep < 35) return null;
+  if (rep < 30 && !forceAnyCity) return null;
   ensureElegantLadyVenues(world);
 
   const hus = world.actors?.husband;
   const husLoc = hus?.location || 'husband_room';
+  const inPalace = String(husLoc).startsWith('palace_');
   const husCity = String(world.places?.[husLoc]?.city || hus?.city || '临江府');
 
-  const candidates = PRESET_ADMIRERS.filter((spec) => {
+  // 合并四界 16 位候选佳人（皇室妃嫔公主 + 官宦世家百姓）
+  const allSpecs = [
+    ...ROYAL_ADMIRER_LETTERS.map((r) => ({ ...r, isRoyal: true, letterText: r.text })),
+    ...PRESET_ADMIRERS.map((p) => ({ ...p, isRoyal: false })),
+  ];
+
+  const valid = allSpecs.filter((spec) => {
     const a = world.actors?.[spec.id];
     if (!a || a.dead || a.jailed || a.household || a.spouse === 'husband') return false;
-    // 优先与相公同城（京城找京城红颜，临江找江南红颜）
-    if (husCity === '京城' && spec.city !== '京城') return false;
-    if (husCity !== '京城' && spec.city === '京城') return false;
-    // 不在眼前同室才递信
     if (a.location === husLoc) return false;
-    return true;
+    if (inPalace || preferRoyal) return spec.isRoyal;
+    if (forceAnyCity) return true;
+    // 在京城时：皇室妃嫔公主 + 京城官宦世家红颜混合轮播；在临江时：70% 江南四界佳人 + 30% 皇室快马密信邀回京
+    if (husCity === '京城') return spec.city === '京城';
+    return spec.city !== '京城' || spec.isRoyal;
   });
 
-  if (candidates.length === 0) return null;
+  if (valid.length === 0) return null;
 
   world.flags = world.flags || {};
   const idx = Number(world.flags.admirerRound) || 0;
-  const spec = candidates[idx % candidates.length];
+  const spec = valid[idx % valid.length];
   const actor = world.actors[spec.id];
-  const targetLoc = world.places[spec.location] ? spec.location : actor.location;
+  const targetLoc = world.places?.[spec.location] ? spec.location : actor.location;
 
-  // 把她稳稳安排在约见地点候驾，并提升仰慕情愫
+  // 将佳人稳稳安排在约见雅地/御花园/偏殿候驾，并提升对相公的仰慕与情动值
   if (targetLoc && actor.location !== targetLoc) {
     moveActor(world, actor.id, targetLoc, 'world', '赴约雅室候相公');
   }
   actor.relations = actor.relations || {};
-  actor.relations.husband = actor.relations.husband || { trust: 62, desire: 42, fear: 0, grievance: 0 };
-  actor.relations.husband.trust = Math.max(Number(actor.relations.husband.trust) || 0, 68);
-  actor.relations.husband.desire = Math.max(Number(actor.relations.husband.desire) || 0, 50);
+  actor.relations.husband = actor.relations.husband || { trust: 65, desire: 48, fear: 0, grievance: 0 };
+  actor.relations.husband.trust = Math.max(Number(actor.relations.husband.trust) || 0, 70);
+  actor.relations.husband.desire = Math.max(Number(actor.relations.husband.desire) || 0, 56);
 
   world.flags.admirerRound = idx + 1;
+  const placeDisplay = world.places?.[targetLoc]?.name || spec.location;
 
   return {
     speaker: `${spec.role}·${spec.name}`,
     actorId: spec.id,
-    reason: spec.admirerType === 'married_lady' ? 'married_admirer_letter' : 'maiden_admirer_letter',
+    actorName: spec.name,
+    isRoyal: Boolean(spec.isRoyal),
+    reason: spec.admirerType || 'admirer_letter',
     text: spec.letterText,
-    place: world.places?.[targetLoc]?.name || spec.location,
+    place: placeDisplay,
+    placeId: targetLoc,
     isLetter: true,
   };
 }
