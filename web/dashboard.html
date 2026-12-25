@@ -1136,10 +1136,17 @@
 
         <section class="card full" style="margin-bottom:14px;">
           <div class="card-header">
-            <h2>📜 六大国策调控台 <span class="muted" style="font-size:12px;font-weight:400">（每策皆有真实利弊权衡，点击「颁布施行新政」落账生效）</span></h2>
-            <button class="btn btn-primary" onclick="submitFiscalPolicy()">📜 颁布施行新政</button>
+            <h2>📜 六大国策调控台 <span class="muted" style="font-size:12px;font-weight:400">（每策皆有真实利弊权衡 · 点击任意国策或松开税率滑块即刻落盘生效）</span></h2>
+            <div style="display:flex;gap:8px;align-items:center">
+              <span id="fiscal-save-status" style="font-size:12px;color:#4ade80"></span>
+              <button class="btn btn-primary" onclick="submitFiscalPolicy(true)">📜 颁布施行新政</button>
+            </div>
           </div>
           <div id="fiscal-controls" style="margin-top:10px;">—</div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08)">
+            <span id="fiscal-save-status-bottom" class="muted" style="font-size:12px">点击选项会自动保存，也可点右侧按钮确认颁布</span>
+            <button class="btn btn-primary" onclick="submitFiscalPolicy(true)">📜 颁布施行新政</button>
+          </div>
         </section>
 
         <div class="grid-cards">
@@ -1426,9 +1433,9 @@ function renderFiscal(d) {
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
           ${Object.entries(opts).map(([val, info]) => {
             const checked = curVal === val;
-            return `<label style="cursor:pointer;display:block;padding:9px 10px;border-radius:8px;border:1px solid ${checked ? '#a78bfa' : 'rgba(255,255,255,0.1)'};background:${checked ? 'rgba(139,92,246,0.16)' : 'rgba(0,0,0,0.18)'}">
+            return `<label style="cursor:pointer;display:block;padding:9px 10px;border-radius:8px;transition:all .15s;border:1px solid ${checked ? '#a78bfa' : 'rgba(255,255,255,0.1)'};background:${checked ? 'rgba(139,92,246,0.22)' : 'rgba(0,0,0,0.18)'}">
               <div style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px">
-                <input type="radio" name="fp_${key}" value="${val}" ${checked ? 'checked' : ''}>
+                <input type="radio" name="fp_${key}" value="${val}" ${checked ? 'checked' : ''} onchange="onFiscalOptionPick('${key}','${val}')">
                 <span>${info.label}</span>
               </div>
               <div style="font-size:11px;color:#86efac;margin-top:4px">利：${info.pro}</div>
@@ -1447,7 +1454,7 @@ function renderFiscal(d) {
           <b>🌾 一、天下 56 府田赋税率（一条鞭法正赋）</b>
           <span style="font-size:14px;font-weight:700;color:${taxRate >= 18 ? '#f87171' : (taxRate >= 8 && taxRate <= 12 ? '#4ade80' : '#fde047')}" id="fp-tax-label">${taxRate}% · ${taxHint}</span>
         </div>
-        <input id="fp-tax-range" type="range" min="0" max="30" step="1" value="${taxRate}" style="width:100%" oninput="updateTaxLabel(this.value)">
+        <input id="fp-tax-range" type="range" min="0" max="30" step="1" value="${taxRate}" style="width:100%" oninput="updateTaxLabel(this.value)" onchange="onFiscalTaxChange(this.value)">
         <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-top:2px">
           <span>0% 免税</span><span>10% 十税一（推荐）</span><span>15% 偏重</span><span>20%+ 苛政民变</span><span>30% 竭泽而渔</span>
         </div>
@@ -1490,14 +1497,36 @@ function updateTaxLabel(val) {
   el.style.color = t >= 18 ? '#f87171' : (t >= 8 && t <= 12 ? '#4ade80' : '#fde047');
 }
 
-async function submitFiscalPolicy() {
+let __fiscalSaving = false;
+
+async function onFiscalOptionPick(key, val) {
+  if (__fiscalSaving) return;
+  const radio = document.querySelector(`input[name="fp_${key}"][value="${val}"]`);
+  if (radio) radio.checked = true;
+  await submitFiscalPolicy(false, { [key]: val });
+}
+
+async function onFiscalTaxChange(val) {
+  updateTaxLabel(val);
+  await submitFiscalPolicy(false, { taxRate: Number(val) });
+}
+
+async function submitFiscalPolicy(showAlert = false, patchOverride = null) {
   const tk = token();
-  if (!tk) { alert('请先保存通行令牌'); return; }
+  if (!tk) { alert('请先在顶部输入并保存通行令牌'); return; }
+  if (__fiscalSaving) return;
+  __fiscalSaving = true;
+  const setTip = (msg, color = '#4ade80') => {
+    if ($('fiscal-save-status')) { $('fiscal-save-status').textContent = msg; $('fiscal-save-status').style.color = color; }
+    if ($('fiscal-save-status-bottom')) { $('fiscal-save-status-bottom').textContent = msg; $('fiscal-save-status-bottom').style.color = color; }
+  };
+  setTip('正在落盘颁行...', '#fde047');
+
   const valOf = (name) => {
     const el = document.querySelector(`input[name="fp_${name}"]:checked`);
     return el ? el.value : undefined;
   };
-  const body = {
+  const body = patchOverride || {
     taxRate: Number($('fp-tax-range')?.value ?? 10),
     saltPolicy: valOf('saltPolicy'),
     maritimePolicy: valOf('maritimePolicy'),
@@ -1512,12 +1541,26 @@ async function submitFiscalPolicy() {
       body: JSON.stringify(body),
     });
     const d = await r.json();
-    if (!d.ok) { alert('颁布失败：' + (d.error || '未知错误')); return; }
-    alert(d.changes && d.changes.length ? `📜 新政已颁行天下：\n• ${d.changes.join('\n• ')}\n\n当前史官考评：${d.projection?.grade}` : '国策未有变动，已刷新最新推演。');
+    if (!d.ok) {
+      setTip('保存失败：' + (d.error || '未知错误'), '#f87171');
+      if (showAlert) alert('颁布失败：' + (d.error || '未知错误'));
+      return;
+    }
+    if (__fiscalData && d.projection) {
+      __fiscalData.projection = d.projection;
+      renderFiscal(__fiscalData);
+    }
+    const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    setTip(`✅ 已落盘生效（${stamp}）· 当前考评：${d.projection?.grade || ''}`, '#4ade80');
+    if (showAlert) {
+      alert(d.changes && d.changes.length ? `📜 新政已颁行天下：\n• ${d.changes.join('\n• ')}\n\n当前史官考评：${d.projection?.grade}` : `✅ 当前六大国策已全部保存生效！\n当前史官考评：${d.projection?.grade}`);
+    }
     loadFiscal();
-    load();
   } catch (e) {
-    alert('请求异常：' + e.message);
+    setTip('请求异常：' + e.message, '#f87171');
+    if (showAlert) alert('请求异常：' + e.message);
+  } finally {
+    __fiscalSaving = false;
   }
 }
 
