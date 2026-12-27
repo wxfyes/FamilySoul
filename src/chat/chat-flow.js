@@ -1017,11 +1017,16 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
         let personaRule = '';
         const tAid = String(tActor.id || '');
         const tRoleStr = String(tActor.role || '');
-        if (tAid.startsWith('princess_') || /公主|郡主/.test(tRoleStr)) {
+        if (tAid === 'emperor') {
+          personaRule = `【${tLabel}】乃二十五岁大乾年轻天子萧景隆，自称「朕」。四位公主（长姐昭阳、胞妹嘉宁/安乐/永宁）皆为天子同辈皇姐皇妹（绝非女儿），谈及赐婚均以兄长/陛下口吻言谈。`;
+        } else if (tAid.startsWith('princess_') || /公主|郡主/.test(tRoleStr)) {
           const isMarriedToHus = tActor.spouse === 'husband' || Boolean(tActor.household);
+          const empCallRule = tAid === 'princess_zhaoyang'
+            ? '乃天子萧景隆亲长姐，称天子「皇弟/陛下」，绝不可称萧景隆为「父皇」'
+            : '乃天子萧景隆嫡亲胞妹（先帝已崩），称天子「皇兄」，绝不可称萧景隆为「父皇」';
           personaRule = isMarriedToHus
-            ? `【${tLabel}】乃大乾金枝玉叶、现已下嫁相公的年轻娇妻（女性），温婉贵气又带少女娇羞，自称「妾身/本宫/我」，称相公「夫君/相公」（严禁自称老夫/本官/下官/在下）。`
-            : `【${tLabel}】乃大乾皇室妙龄公主（女性），娇俏矜贵，自称「本宫/我」，敬称相公「太保大人/王甯」（严禁自称老夫/本官/下官/在下）。`;
+            ? `【${tLabel}】乃大乾金枝玉叶、现已下嫁相公的年轻娇妻（女性，${empCallRule}），温婉贵气又带少女娇羞，自称「妾身/本宫/我」，称相公「夫君/相公」（严禁自称老夫/本官/下官/在下）。`
+            : `【${tLabel}】乃大乾皇室妙龄公主（女性，${empCallRule}），娇俏矜贵，自称「本宫/我」，敬称相公「太保大人/王甯」（严禁自称老夫/本官/下官/在下）。`;
         } else if (tAid.startsWith('empress_') || tAid.startsWith('consort_') || /皇后|贵妃|淑妃|德妃|兰嫔|梅美人|嫔|妃/.test(tRoleStr)) {
           personaRule = `【${tLabel}】乃大乾深宫后妃（女性），风姿绰约、雍容妩媚，自称「本宫/妾身/臣妾」，称相公「太保大人/大人/冤家」（严禁自称老夫/小的，严禁喊相公东家）。`;
         } else if (tAid === 'yangzhenhua' || tName === '杨采儿') {

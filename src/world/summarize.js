@@ -326,15 +326,27 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
         const royals = Object.values(world.actors || {}).filter((a) => a && !a.dead);
         const emp = royals.find((a) => a.id === 'emperor');
         const empress = royals.find((a) => a.id === 'empress_shen');
-        const princes = royals.filter((a) => String(a.id || '').startsWith('prince_')).map((a) => `${a.title || a.role || '皇子'}·${a.name}`);
-        const princesses = royals.filter((a) => String(a.id || '').startsWith('princess_')).map((a) => `${a.title || a.label || a.role || '公主'}·${a.name}${a.spouse === 'husband' ? '（已嫁王甯为平妻）' : '（待字闺中）'}`);
+        const brotherPrinces = royals
+          .filter((a) => a.id === 'prince_jingxuan' || a.id === 'prince_jingmo')
+          .map((a) => `${a.title || a.role || '亲王'}·${a.name}（${a.age || 21}岁·天子胞弟）`);
+        const sonPrinces = royals
+          .filter((a) => a.id === 'prince_chengze')
+          .map((a) => `${a.title || a.role || '皇子'}·${a.name}（${a.age || 8}岁·天子亲儿）`);
+        const princesses = royals
+          .filter((a) => String(a.id || '').startsWith('princess_'))
+          .map((a) => {
+            const kin = a.id === 'princess_zhaoyang' ? '天子长姐，称天子皇弟/陛下' : '天子胞妹，称天子皇兄';
+            const mar = a.spouse === 'husband' ? '已嫁王甯为平妻' : '待字闺中';
+            return `${a.title || a.label || a.role || '公主'}·${a.name}（${a.age || 18}岁，${kin}，${mar}）`;
+          });
         const parts = [];
-        if (emp) parts.push(`天子${emp.name}`);
-        if (empress) parts.push(`皇后${empress.name}`);
-        if (princes.length) parts.push(`皇子亲王：${princes.join('、')}`);
-        if (princesses.length) parts.push(`公主姐妹：${princesses.join('、')}`);
+        if (emp) parts.push(`当朝天子${emp.name}（${emp.age || 25}岁，先帝嫡子）`);
+        if (empress) parts.push(`中宫皇后${empress.name}（${empress.age || 23}岁）`);
+        if (brotherPrinces.length) parts.push(`天子胞弟：${brotherPrinces.join('、')}`);
+        if (sonPrinces.length) parts.push(`天子幼子：${sonPrinces.join('、')}`);
+        if (princesses.length) parts.push(`天子同辈皇姐皇妹（【最高辈分铁律】：以下四位公主均是天子萧景隆的亲姐姐/亲妹妹，绝非萧景隆的女儿！先帝已崩，四位公主严禁称萧景隆为「父皇」，须称「皇兄」或「皇弟/陛下」！）：${princesses.join('、')}`);
         if (parts.length) {
-          lines.push(`【大乾皇室谱系（铁定事实，严禁编造不存在的皇室成员）】${parts.join('；')}。`);
+          lines.push(`【大乾皇室谱系（铁定事实，严禁乱辈分或编造不存在的公主）】${parts.join('；')}。`);
         }
       }
       // 在场的人各有自己的店/家：她在这儿说的"下楼招呼客人"，不是指自己的铺子

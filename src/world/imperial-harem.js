@@ -246,7 +246,7 @@ export function ensureImperialHarem(world) {
       title: '昭阳长公主',
       role: '大乾昭阳长公主',
       gender: 'female',
-      age: 21,
+      age: 26,
       royal: true,
       noble: true,
       marital: 'unmarried',
@@ -598,12 +598,23 @@ export function ensureImperialHarem(world) {
     },
   ];
 
+  // 统一皇室【皇兄妹】辈分年龄真相源：天子萧景隆 25 岁年轻天子，长姐昭阳长公主 26 岁（绝不老少倒挂）
+  if (world.actors.emperor && Number(world.actors.emperor.age) > 30) {
+    world.actors.emperor.age = 25;
+  }
+
   for (const spec of royalRoster) {
     if (!world.actors[spec.id]) {
       world.actors[spec.id] = { ...spec };
       actorsAdded++;
     } else {
       const cur = world.actors[spec.id];
+      if (spec.id === 'princess_zhaoyang' && Number(cur.age) < 26) {
+        cur.age = 26;
+      }
+      if (/^(empress_|consort_)/.test(spec.id) && Number(cur.age) > 26) {
+        cur.age = spec.age;
+      }
       // 分宫独居迁移：若之前合挤在旧大殿（如翊坤宫/储秀宫/坤宁宫/长乐宫）且非相公刚领走入府，迁移至各自独立寝殿
       if (!cur.household && cur.home !== spec.home && ['palace_yikun', 'palace_chuxiu', 'palace_kunning', 'palace_changle'].includes(cur.home)) {
         cur.home = spec.home;

@@ -902,7 +902,7 @@ export function ensureCourt(world) {
         name,
         role: isYang ? '临江知府' : `${role}（${city}）`,
         label: isYang ? '知府大人' : '大人',
-        age: isYang ? 46 : (id === 'emperor' ? 38 : 50),
+        age: isYang ? 46 : (id === 'emperor' ? 25 : 50),
         gender: /夫人|娘|女/.test(role) ? 'female' : 'male',
         kind: 'official',
         office: post,

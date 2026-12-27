@@ -46,13 +46,19 @@ export function personFacts(world, actorId) {
     bits.push('家世门第：紫阳山茶农林老汉之女，清清白白采茶闺女，相公仗义相助后明礼迎纳为二房如夫人。');
   } else if (typeof a.id === 'string' && /^(princess_|prince_|empress_|consort_)/.test(a.id)) {
     const emp = world.actors?.emperor;
+    const empName = emp?.name || '萧景隆';
     const princesses = Object.values(world.actors || {})
       .filter((x) => x && !x.dead && String(x.id || '').startsWith('princess_'))
-      .map((x) => `${x.title || x.label || '公主'}·${x.name}`);
+      .map((x) => `${x.title || x.label || '公主'}·${x.name}（${x.id === 'princess_zhaoyang' ? '天子长姐' : '天子胞妹'}）`);
     const princes = Object.values(world.actors || {})
       .filter((x) => x && !x.dead && String(x.id || '').startsWith('prince_'))
       .map((x) => `${x.title || x.label || '皇子'}·${x.name}`);
-    bits.push(`皇室宗亲：大乾天子${emp?.name || '萧景隆'}一脉${princes.length ? `，皇子亲王有${princes.join('、')}` : ''}${princesses.length ? `，公主姐妹唯有${princesses.join('、')}（严禁虚构其他不存在的公主）` : ''}。`);
+    const selfKin = a.id === 'princess_zhaoyang'
+      ? `你是当朝天子${empName}（${emp?.age || 25}岁）的亲长姐，称天子「皇弟/陛下」，绝非天子女儿，严禁喊父皇！`
+      : (a.id.startsWith('princess_')
+        ? `你是当朝天子${empName}（${emp?.age || 25}岁）的嫡亲胞妹，称天子「皇兄」，绝非天子女儿，严禁喊父皇！`
+        : '');
+    bits.push(`皇室宗亲：${selfKin}大乾当朝天子${empName}（${emp?.age || 25}岁）一脉${princes.length ? `，皇子亲王有${princes.join('、')}` : ''}${princesses.length ? `，同辈公主姐妹唯有${princesses.join('、')}（均为先帝之女、天子皇姐皇妹，严禁虚构其他公主或错喊父皇）` : ''}。`);
   } else if (typeof a.id === 'string' && a.id.includes('_gentry_')) {
     const parts = a.id.split('_');
     const city = parts[0];
