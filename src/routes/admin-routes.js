@@ -1668,6 +1668,68 @@ export async function handleAdminRoutes(req, res, ctx) {
       }
     }
 
+    // 9.37 撤销误触发婚书 POST /api/admin/marriage/revoke { wifeId, restoreRole, restoreHome }
+    // 仅撤回名分、婚书、家谱与误记大事记，完整保留二人情感关系与全部记忆
+    if (req.method === 'POST' && pathname === '/api/admin/marriage/revoke') {
+      try {
+        const body = await parseJsonBody(req, 64 * 1024);
+        const wifeId = String(body.wifeId || body.id || '').trim();
+        const world = peek(DATA_DIR);
+        const a = world.actors?.[wifeId];
+        if (!a) return sendJson(res, 404, { ok: false, error: '未找到该人物' });
+        const name = String(a.name || '');
+
+        delete a.spouse;
+        a.household = false;
+        a.marital = 'single';
+        if (body.restoreRole) a.role = String(body.restoreRole);
+        if (body.restoreHome && world.places?.[body.restoreHome]) {
+          a.home = body.restoreHome;
+          a.quarters = body.restoreHome;
+          delete a.assignedRoom;
+          a.residence = { type: 'family', placeId: body.restoreHome };
+        }
+
+        const mBefore = (world.marriages || []).length;
+        world.marriages = (world.marriages || []).filter(
+          (m) => m && m.who !== wifeId && m.id !== wifeId && m.id !== `marriage_${wifeId}`,
+        );
+        const removedMarriages = mBefore - world.marriages.length;
+
+        let removedItems = 0;
+        if (Array.isArray(world.items) && name) {
+          const iBefore = world.items.length;
+          world.items = world.items.filter((it) => !(it && String(it.name || '').includes(name) && String(it.name || '').includes('婚书')));
+          removedItems = iBefore - world.items.length;
+        }
+
+        let removedMilestones = 0;
+        if (Array.isArray(world.milestones) && name) {
+          const msBefore = world.milestones.length;
+          world.milestones = world.milestones.filter((m) => !(String(m || '').includes(name) && /迎娶|婚书|聘纳/.test(String(m || ''))));
+          removedMilestones = msBefore - world.milestones.length;
+        }
+
+        saveState(DATA_DIR, world);
+        console.log(`[MarriageRevoke] 已撤回 ${name}(${wifeId}) 误录婚书：婚谱-${removedMarriages} 行囊婚书-${removedItems} 大事记-${removedMilestones}（保留全部好感与记忆）`);
+        return sendJson(res, 200, {
+          ok: true,
+          wifeId,
+          name,
+          role: a.role,
+          marital: a.marital,
+          household: a.household,
+          home: a.home,
+          relations: a.relations?.husband || null,
+          removedMarriages,
+          removedItems,
+          removedMilestones,
+        });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: err.message });
+      }
+    }
+
     // 9.32 重置某个世界人物的线 POST /api/admin/actor/reset（清空关系/身孕/与她有关的记忆）
     if (req.method === 'POST' && pathname === '/api/admin/actor/reset') {
       try {
