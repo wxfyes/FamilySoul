@@ -19,13 +19,13 @@ export function detectMatrimonyIntent(sayText) {
   const say = String(sayText || '').trim();
   if (!say) return null;
 
-  // 排除疑问句、否定句（如“我何时说要纳你”、“纳妾的事以后再说”、“我不娶你”）
-  if (/何时|岂会|怎么可能|以后再说|过阵子再说|别胡思乱想|不想|不纳|不娶|未曾想过|吗|呢|？|\?/.test(say)) {
+  // 排除疑问句、否定句、以及未完成的商议/将来时/提亲打算（如“明天找父皇提亲”、“若准了”、“只是你得做平妻”）
+  if (/何时|岂会|怎么可能|以后再说|过阵子再说|别胡思乱想|不想|不纳|不娶|未曾想过|明天|明日|改日|回头|先找|找你父皇|找父皇|找你爹|找皇上|去提亲|提亲|若准了|若同意|商量|打算|计划|只是你得|吗|呢|？|\?/.test(say)) {
     return null;
   }
 
-  // 匹配明确纳聘、迎娶、收房词汇
-  const mRank = /(?:纳你|迎你|娶你|做我|收你|聘你|给你名分|迎娶|纳聘|收房|过门|入我王家门|为妻|为妾|做小|平妻|正妻|侧室|如夫人|二房|三房|四房|名分)/.test(say);
+  // 匹配明确当场定亲/纳聘/迎娶/收房誓约（仅单说“平妻/名分”商讨条件时不误触发）
+  const mRank = /(?:纳你|迎你|娶你|收你|聘你|给你名分|正式迎娶|正式纳聘|今儿就收房|现在就收房|入我王家门|做我(?:的)?(?:正妻|平妻|侧室|二房|三房|四房|如夫人|小妾|妾室)|封你为|立你为)/.test(say);
   if (!mRank) return null;
 
   // 判定礼法位分
@@ -95,6 +95,16 @@ export function autoResolveMatrimony(world, { sayText = '', partnerId = null } =
   }
 
   if (!targetActor) return { triggered: false };
+
+  // 大乾礼法硬约束：皇室公主/郡主出嫁必须天子御准赐婚（天子须在场），绝不可私下闲聊一句就跳过皇帝偷偷领证！
+  const isPrincess = String(targetActor.id || '').startsWith('princess_') || /公主|郡主/.test(String(targetActor.role || ''));
+  if (isPrincess) {
+    const emperor = world.actors?.emperor;
+    const emperorPresent = Boolean(emperor && !emperor.dead && emperor.location === me.location);
+    if (!emperorPresent) {
+      return { triggered: false };
+    }
+  }
 
   // 若该女子已经是相公的妻子且名分相同，无需重复执行
   if (targetActor.spouse === 'husband' && targetActor.role === intent.rank) {

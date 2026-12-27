@@ -67,8 +67,20 @@ export function normalizeSpeakers(text, dataDir) {
     const world = (dataDir && typeof dataDir === 'object' && dataDir.actors) ? dataDir : loadState(dataDir);
     const map = new Map();
 
-    for (const a of Object.values(world.actors || {})) {
-      if (!a?.name || a.id === 'husband' || a.name === '王甯') continue;
+    const husLoc = world.actors?.husband?.location || '';
+    const allActors = Object.values(world.actors || {}).filter((a) => a?.name && a.id !== 'husband' && a.name !== '王甯');
+    // 同名消歧：低优先级（早年离线 usr_ 游侠号/不在场者）先写，高优先级（在场者、正式红颜/皇室/家眷）后写覆盖，杜绝「游侠·苏晚晴」抢走「翰林千金·苏晚晴」
+    const prioOf = (a) => {
+      let s = 0;
+      if (!a.dead) s += 10;
+      if (husLoc && a.location === husLoc) s += 100;
+      if (!String(a.id || '').startsWith('usr_')) s += 30;
+      if (a.royal || a.household || a.origin === 'admirer') s += 20;
+      return s;
+    };
+    allActors.sort((x, y) => prioOf(x) - prioOf(y));
+
+    for (const a of allActors) {
       const short = a.name.length > 2 ? a.name.slice(-2) : a.name;
       const roleTitle = cleanRoleLabel(a.role || a.title || a.label);
       const label = roleTitle ? `${roleTitle}·${short}` : a.name;
@@ -152,20 +164,22 @@ export function normalizeSpeakers(text, dataDir) {
       const spkMatch = seg.match(/^【([^】\n]{1,12})】/);
       if (!spkMatch) return seg;
       const spk = spkMatch[1].trim();
-      // 判断说话人是否为男性
+      // 判断说话人是否为男性（严禁裸单字「公」误杀「公主」，并完整覆盖皇室/后宫/妻妾女性头衔）
       const actor = Object.values(world.actors || {}).find(
         (a) => a && (a.name === spk || spk.includes(a.name) || (a.name && spk.endsWith(a.name)))
       );
-      const isMale = (actor && actor.gender === 'male') ||
-        /叔|爷|伯|公|男|生|掌柜|账房|大厨|伙计|护院|家丁|大人|总商|捕快|师爷|小二|小厮|兄|爹|汉/.test(spk);
       const isFemale = (actor && actor.gender === 'female') ||
-        /妻|妾|娘|妹|姐|丫鬟|女|姑|妇|婆/.test(spk);
+        /公主|郡主|太后|皇后|贵妃|淑妃|德妃|贤妃|良妃|宸妃|妃|嫔|美人|贵人|才人|宫女|正妻|平妻|正室|侧室|二房|如夫人|通房|夫人|小姐|千金|闺秀|才女|妻|妾|娘|妹|姐|丫鬟|女|姑|妇|婆/.test(spk);
+      const isMale = !isFemale && (
+        (actor && actor.gender === 'male') ||
+        /叔|爷|伯|公公|太监|国公|公爷|老太公|艄公|男|生|掌柜|账房|大厨|伙计|护院|家丁|大人|总商|捕快|师爷|小二|小厮|兄|爹|汉|皇帝|皇子|亲王/.test(spk)
+      );
 
       if (isMale && !isFemale) {
         // 男性严禁自称妾身、奴婢、小女
         let cSeg = seg;
         // 如果是长者、乡绅、士人、客商
-        if (/乡绅|老|叔|爷|伯|公|大人|总商|汪德润|袁/.test(spk)) {
+        if (/乡绅|老|叔|爷|伯|国公|公爷|老太公|大人|总商|汪德润|袁/.test(spk)) {
           cSeg = cSeg.replace(/妾身/g, '老夫').replace(/奴婢/g, '在下').replace(/小女/g, '在下');
         } else if (/掌柜|账房|大厨|伙计|护院|小二|小厮|小的/.test(spk)) {
           cSeg = cSeg.replace(/妾身/g, '小的').replace(/奴婢/g, '小的').replace(/小女/g, '小的');

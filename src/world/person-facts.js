@@ -44,6 +44,15 @@ export function personFacts(world, actorId) {
     bits.push('家世门第：名门落魄千金，父亲沈老太爷曾任官宦，相公落难相扶，明媒正娶结发正妻。');
   } else if (a.id === 'yunnia' || a.name === '林芸娘') {
     bits.push('家世门第：紫阳山茶农林老汉之女，清清白白采茶闺女，相公仗义相助后明礼迎纳为二房如夫人。');
+  } else if (typeof a.id === 'string' && /^(princess_|prince_|empress_|consort_)/.test(a.id)) {
+    const emp = world.actors?.emperor;
+    const princesses = Object.values(world.actors || {})
+      .filter((x) => x && !x.dead && String(x.id || '').startsWith('princess_'))
+      .map((x) => `${x.title || x.label || '公主'}·${x.name}`);
+    const princes = Object.values(world.actors || {})
+      .filter((x) => x && !x.dead && String(x.id || '').startsWith('prince_'))
+      .map((x) => `${x.title || x.label || '皇子'}·${x.name}`);
+    bits.push(`皇室宗亲：大乾天子${emp?.name || '萧景隆'}一脉${princes.length ? `，皇子亲王有${princes.join('、')}` : ''}${princesses.length ? `，公主姐妹唯有${princesses.join('、')}（严禁虚构其他不存在的公主）` : ''}。`);
   } else if (typeof a.id === 'string' && a.id.includes('_gentry_')) {
     const parts = a.id.split('_');
     const city = parts[0];

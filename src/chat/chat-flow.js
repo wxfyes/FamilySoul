@@ -1063,6 +1063,15 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
           }
         }
         console.log(`[TurnTarget] 发言权锁定: ${tName}(${tActor.id}) reason=${turnTarget.named ? '指名道姓' : (turnTarget.solePresent ? '唯一在场' : '场景正主')}`);
+      } else if (hereActors.length === 0 && summonedNames.length === 0) {
+        // 空房物理屏障：房间里真的没有人，清空陈旧对谈人，绝不允许千里之外的人物隔空开口
+        if (wTurn.chatPartners && wTurn.chatPartners[myActorId]) {
+          delete wTurn.chatPartners[myActorId];
+          saveState(svc.dataDir, wTurn);
+        }
+        const emptyLocName = wTurn.places?.[myLoc]?.name || '此处';
+        turnDirective = `\n（【空室无人铁律】：相公此刻独自在【${emptyLocName}】，屋里空无一人！绝对严禁任何不在场的妻妾、公主、官员或外人隔空开口接话！本轮【只许】以【旁白】一两句话极简描写空室静景与无人应声，并轻声提醒相公可点下方「出门转场」或「找人/传唤」去寻想见之人。）`;
+        console.log(`[TurnTarget] 空室屏障激活：${emptyLocName}（此处无人）`);
       }
     } catch (err) {
       console.warn('[TurnTarget] 仲裁异常:', err.message);
@@ -1234,29 +1243,29 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
         partnerName = null;
       }
 
-      const HOME_MANSION = ['husband_room', 'backyard', 'tea_house'];
-      const isHusbandInHome = HOME_MANSION.includes(hereP)
-        || String(hereP || '').includes('wang_mansion')
-        || String(wP.places?.[hereP]?.name || '').includes('王宅')
-        || String(wP.places?.[hereP]?.name || '').includes('王府');
-
-      const allowed = Object.values(wP.actors || {})
+      // 硬性在场过滤：只允许真正同处（isSameLocation）活人与本轮奉召赶到者开口，彻底禁止异地/跨城家眷隔空穿越回话
+      const allowedActors = Object.values(wP.actors || {})
         .filter((a) => {
           if (!a || !a.name || a.dead || a.id === 'husband') return false;
-          if (a.location === hereP) return true;
-          // 主宅内院（正房、暖阁、茶坊、议事厅等王宅各处）同属一家，相公在府内时妻妾仆从随时应声侍奉
-          if (isHusbandInHome && a.household) return true;
-          return false;
-        })
+          return isSameLocation(a.location, hereP);
+        });
+      const allowed = allowedActors
         .flatMap((a) => [a.name, a.name.length > 2 ? a.name.slice(-2) : a.name, a.label].filter(Boolean));
-      // 相公本轮明确要请/叫的人，也放行
+      // 相公本轮明确召来已到场的人，放行
       for (const n of summonedNames) allowed.push(n);
-      // 上一轮对话对象（包含异地递信请示）放行，确保能承接相公的批复与回话
-      if (partnerName) allowed.push(partnerName);
+      // 上一轮对话对象仅当此刻也在同处时才放行，绝不允许换场到空房后还把上个房间/外地的人放进来
+      if (partnerName) {
+        const partnerInRoom = allowedActors.some((a) => a.name === partnerName || partnerName.includes(a.name) || (a.name.length > 2 && partnerName.includes(a.name.slice(-2))));
+        if (partnerInRoom) allowed.push(partnerName);
+      }
       const res = svc.enforcePresence(reply, allowed);
       if (res.dropped.length > 0) {
         console.log(`[Scene] 已掐掉不在场的段落：${[...new Set(res.dropped)].join('、')}`);
         reply = res.text;
+        if (!reply.trim() && allowedActors.length === 0) {
+          const locDisp = wP.places?.[hereP]?.name || '此处';
+          reply = `【旁白】：你环顾【${locDisp}】，四下静悄悄的，并无旁人在场。若想寻人说话，可点下方「出门转场」去对方所在之处，或传唤她过来。`;
+        }
       }
     } catch (err) {
       console.warn('[Scene] 在场过滤失败：', err.message);

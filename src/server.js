@@ -2299,6 +2299,18 @@ const server = http.createServer(async (req, res) => {
         // 转场提示只列出在场人员真实姓名，严禁拼接异地或过期的 activity 文本，杜绝误导大模型判断
         const hereActors = Object.values(after.actors || {})
           .filter((a) => a && !a.dead && a.name && isHere(a.location) && a.id !== (me2?.id || 'husband'));
+        // 先按尊卑/亲疏排序再展示，确保迎客正主永远排在「此处：…」前排，绝不出现迎客者不在名单里的割裂感
+        const hereRankScore = (x) => {
+          const r = String(x.role || '');
+          if (x.id === 'waner' || /正妻|大娘子/.test(r)) return 120;
+          if (x.id === 'emperor') return 118;
+          if (x.royal || /皇后|贵妃|淑妃|德妃|兰嫔|美人|公主/.test(r)) return 115;
+          if (x.id === 'yunnia' || /平妻|二房|如夫人|侧室/.test(r)) return 105;
+          if (x.origin === 'admirer' || /少奶奶|少夫人|千金|才女|琴师|医女/.test(r)) return 100;
+          if (x.household) return 85;
+          return 50;
+        };
+        hereActors.sort((a, b) => hereRankScore(b) - hereRankScore(a));
         // 同室在场状态同步：凡已同在当前房间者，清除异地操作 activity
         for (const ha of hereActors) {
           if (ha.activity && typeof ha.activity === 'object') {
@@ -2309,7 +2321,8 @@ const server = http.createServer(async (req, res) => {
           }
         }
         const hereList = hereActors.slice(0, 8).map((a) => a.name);
-        const line = `${knockLine}（你到了「${placeName2}」。${hereList.length ? '此处：' + hereList.join('、') + '。' : '此处无人。'}）`;
+        const moreTail = hereActors.length > 8 ? `等${hereActors.length}人` : '';
+        const line = `${knockLine}（你到了「${placeName2}」。${hereList.length ? '此处：' + hereList.join('、') + moreTail + '。' : '此处无人。'}）`;
         let activeGreeter = null;
         let activeGreetText = '';
         // 走到有人处，让在场的人先开口；文字世界不能靠动画，只靠一句搭话

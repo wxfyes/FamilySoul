@@ -318,6 +318,25 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
     const present = presentActors.map(relationLine).filter(Boolean);
     if (present.length > 0) {
       lines.push(`【在场】${present.join('、')}`);
+      // 若在场有皇室成员（天子/皇后/皇子/公主/妃嫔），动态注入大乾皇室宗亲真实谱系，严禁胡编空气公主或忘掉亲姐妹
+      const hasRoyalPresent = presentActors.some(
+        (a) => a && (a.royal || /^(emperor|empress_|prince_|princess_|consort_)/.test(String(a.id || '')) || /天子|皇帝|皇后|公主|亲王|皇子|贵妃|淑妃|德妃|妃|嫔/.test(String(a.role || ''))),
+      );
+      if (hasRoyalPresent) {
+        const royals = Object.values(world.actors || {}).filter((a) => a && !a.dead);
+        const emp = royals.find((a) => a.id === 'emperor');
+        const empress = royals.find((a) => a.id === 'empress_shen');
+        const princes = royals.filter((a) => String(a.id || '').startsWith('prince_')).map((a) => `${a.title || a.role || '皇子'}·${a.name}`);
+        const princesses = royals.filter((a) => String(a.id || '').startsWith('princess_')).map((a) => `${a.title || a.label || a.role || '公主'}·${a.name}${a.spouse === 'husband' ? '（已嫁王甯为平妻）' : '（待字闺中）'}`);
+        const parts = [];
+        if (emp) parts.push(`天子${emp.name}`);
+        if (empress) parts.push(`皇后${empress.name}`);
+        if (princes.length) parts.push(`皇子亲王：${princes.join('、')}`);
+        if (princesses.length) parts.push(`公主姐妹：${princesses.join('、')}`);
+        if (parts.length) {
+          lines.push(`【大乾皇室谱系（铁定事实，严禁编造不存在的皇室成员）】${parts.join('；')}。`);
+        }
+      }
       // 在场的人各有自己的店/家：她在这儿说的"下楼招呼客人"，不是指自己的铺子
       const away = presentActors
         .filter((a) => a.home && a.home !== here && world.places?.[a.home])
