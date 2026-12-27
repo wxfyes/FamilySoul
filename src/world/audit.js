@@ -61,8 +61,14 @@ export function auditWorld(world) {
   cap(world.appointments, 20, '约定');
 
   // 地点重名
-  const names = Object.values(world.places || {}).map((p) => p?.name);
-  if (new Set(names).size !== names.length) issues.push('存在重名地点');
+  const placeNameCounts = new Map();
+  for (const p of Object.values(world.places || {})) {
+    const nm = String(p?.name || '').trim();
+    if (!nm) continue;
+    placeNameCounts.set(nm, (placeNameCounts.get(nm) || 0) + 1);
+  }
+  const dupPlaceNames = [...placeNameCounts.entries()].filter(([, c]) => c > 1).map(([nm]) => nm);
+  if (dupPlaceNames.length > 0) issues.push(`存在重名地点：${dupPlaceNames.slice(0, 5).join('、')}`);
 
   // 约定是否已经过期还没触发
   const nowHour = (Number(world.clock?.day) || 1) * 24 + (Number(world.clock?.hour) || 0);

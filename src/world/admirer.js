@@ -336,7 +336,9 @@ export function ensureElegantLadyVenues(world) {
   };
   for (const [id, pl] of Object.entries(venues)) {
     if (!world.places[id]) {
-      world.places[id] = pl;
+      world.places[id] = { ...pl, public: true };
+    } else if (!world.places[id].owner && !world.places[id].public) {
+      world.places[id].public = true;
     }
   }
 }

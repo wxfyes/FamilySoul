@@ -83,39 +83,8 @@ export function healWorld(world) {
     }
   }
 
-  // ⑤ 重名地点合并（保留有 rooms、出口更全或有人员资产的真实实体，合并 exits）
-  const byName = new Map();
-  for (const [id, p] of Object.entries(world.places || {})) {
-    const nm = String(p?.name || '');
-    if (!nm) continue;
-    if (!byName.has(nm)) {
-      byName.set(nm, id);
-      continue;
-    }
-    const oldId = byName.get(nm);
-    const oldPl = world.places[oldId];
-    // 智能选择保留哪个：优先保留标准前缀实体（如 xinyage/place_*），杜绝 project_* 临时自增 ID
-    const isStd = (key) => !key.startsWith('project_');
-    const oldScore = (oldPl?.rooms ? 10 : 0) + (Array.isArray(oldPl?.exits) ? oldPl.exits.length : 0) + (isStd(oldId) ? 50 : 0);
-    const newScore = (p?.rooms ? 10 : 0) + (Array.isArray(p?.exits) ? p.exits.length : 0) + (isStd(id) ? 50 : 0);
-    const keep = newScore > oldScore ? id : oldId;
-    const drop = newScore > oldScore ? oldId : id;
-    const keepPl = world.places[keep];
-    const dropPl = world.places[drop];
-
-    if (keepPl) {
-      keepPl.exits = Array.isArray(keepPl.exits) ? keepPl.exits : [];
-      for (const ex of (dropPl?.exits || [])) {
-        if (!keepPl.exits.includes(ex) && ex !== keep) keepPl.exits.push(ex);
-      }
-    }
-    for (const a of Object.values(world.actors || {})) {
-      if (a?.location === drop) a.location = keep;
-    }
-    delete world.places[drop];
-    byName.set(nm, keep);
-    fixes.push(`重名地点「${nm}」合并（保留 ${keep}，合并清理 ${drop}）`);
-  }
+  // ⑤ 重名地点合并（复用末尾同一权威收口函数，保留语义标准实体，迁移全部位置/住处/出口引用）
+  dedupeWorldPlaces(world, fixes);
 
   // ⑤.5 非法/口语误伤地点清理（如"就行"、"不行"、"什么铺"等）
   const junkPlaceRe = /^(?:院中|院子里|庭院|院里|院|屋里|屋中|房中|屋内|屋里头|厅上|堂中|门口|门外|就行|不行|可行|成行|得行|行不行|过去|过去看|过去坐|应付|对付|应付过去|看看|看一下|商量一下|知会一声)$/;
@@ -1829,12 +1798,70 @@ export function healDuplicateActors(world) {
       if (/提督王府|临江·王宅|京师·提督王府/.test(String(p.name || '')) || /^(?:capital_mansion|wang_mansion)/.test(pid)) {
         p.owner = 'husband';
         ownerFixed += 1;
+      } else if (/^palace_/.test(pid)) {
+        p.owner = 'emperor';
+        ownerFixed += 1;
       }
     }
-    if (ownerFixed > 0) fixes.push(`王府房间归属自愈：补齐 ${ownerFixed} 处无主房间归属相公`);
+    if (ownerFixed > 0) fixes.push(`王府与皇宫房间归属自愈：补齐 ${ownerFixed} 处归属`);
+
+    // 最终收口：再次执行重名地点合并（覆盖后段创建的京师王府/紫禁城/雅阁等所有实体，保证全图零重名）
+    dedupeWorldPlaces(world, fixes);
   } catch (err) {
     console.warn('[Heal] 天子与朝堂自愈异常:', err.message);
   }
 
   return fixes;
+}
+
+/** 单一权威重名地点合并器：优先保留语义标准 ID（如 capital_mansion__west > place_97 > project_*），完整迁移所有引用 */
+function dedupeWorldPlaces(world, fixes = []) {
+  const byName = new Map();
+  const idScore = (key, pl) => {
+    let s = 0;
+    if (pl?.rooms) s += 15;
+    if (Array.isArray(pl?.exits)) s += Math.min(20, pl.exits.length);
+    if (pl?.owner) s += 10;
+    if (!key.startsWith('project_') && !/^place_\d+$/.test(key)) s += 80; // 语义标准 ID 最优先
+    else if (!key.startsWith('project_')) s += 40;
+    return s;
+  };
+  for (const [id, p] of Object.entries(world.places || {})) {
+    const nm = String(p?.name || '').trim();
+    if (!nm) continue;
+    if (!byName.has(nm)) {
+      byName.set(nm, id);
+      continue;
+    }
+    const oldId = byName.get(nm);
+    const oldPl = world.places[oldId];
+    const keep = idScore(id, p) > idScore(oldId, oldPl) ? id : oldId;
+    const drop = keep === id ? oldId : id;
+    const keepPl = world.places[keep];
+    const dropPl = world.places[drop];
+
+    if (keepPl && dropPl) {
+      keepPl.exits = Array.isArray(keepPl.exits) ? keepPl.exits : [];
+      for (const ex of (dropPl.exits || [])) {
+        if (ex && ex !== keep && ex !== drop && !keepPl.exits.includes(ex)) keepPl.exits.push(ex);
+      }
+      if (!keepPl.owner && dropPl.owner) keepPl.owner = dropPl.owner;
+      if (!keepPl.public && dropPl.public) keepPl.public = true;
+    }
+    for (const a of Object.values(world.actors || {})) {
+      if (!a) continue;
+      if (a.location === drop) a.location = keep;
+      if (a.home === drop) a.home = keep;
+      if (a.quarters === drop) a.quarters = keep;
+      if (a.assignedRoom === drop) a.assignedRoom = keep;
+      if (a.residence && a.residence.placeId === drop) a.residence.placeId = keep;
+    }
+    for (const pl of Object.values(world.places || {})) {
+      if (!pl || !Array.isArray(pl.exits)) continue;
+      pl.exits = [...new Set(pl.exits.map((ex) => (ex === drop ? keep : ex)).filter((ex) => ex !== pl.id))];
+    }
+    delete world.places[drop];
+    byName.set(nm, keep);
+    fixes.push(`重名地点「${nm}」合并（保留 ${keep}，清理 ${drop}）`);
+  }
 }
