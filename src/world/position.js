@@ -73,47 +73,95 @@ export function moveActor(world, actorId, placeId, reason = 'world', note = '') 
     return { ok: false, error: '相公真人角色绝不接受世界自动位移' };
   }
 
-  // 天子驻跸守护：无南巡/亲征/特召理由，严禁后台随机把当朝天子搬出紫禁城去地方县衙
-  if (actorId === 'emperor' && reason === 'world' && !String(placeId).startsWith('palace_') && !/南巡|亲征|微服|出宫|驾临/.test(String(note || '')) && !SUMMON_NOTE_RE.test(String(note || ''))) {
+  // 天子与深宫后妃/皇室宗亲驻跸守护：无南巡/亲征/特召理由，严禁后台作息把京城皇室搬出京城去外省地方
+  const isSummonNote = SUMMON_NOTE_RE.test(String(note || ''));
+  const isImperialOuting = /南巡|亲征|微服|出宫|驾临/.test(String(note || ''));
+  if (actorId === 'emperor' && reason === 'world' && !String(placeId).startsWith('palace_') && !isImperialOuting && !isSummonNote) {
     return { ok: false, error: '天子非奉南巡或特召不得离宫赴地方县衙' };
   }
+  const isPalaceRoyal = !a.household && (
+    /^(empress_|consort_|princess_|prince_|eunuch_|maid_)/.test(String(actorId))
+    || Boolean(a.royal)
+  );
+  if (isPalaceRoyal && reason === 'world' && !isSummonNote && !isImperialOuting) {
+    const destPlCheck = world.places[placeId];
+    const destIsCapital = String(placeId).startsWith('palace_')
+      || String(placeId).startsWith('capital_')
+      || destPlCheck?.city === '京城'
+      || /紫禁城|京城|京师/.test(String(destPlCheck?.name || ''));
+    if (!destIsCapital) {
+      return { ok: false, error: '深宫皇室与内廷人员无特召不得跨城离京' };
+    }
+  }
 
-  // 单一入口铁律：私密寝室（正房/东跨院/西厢房）仅限相公与内宅妻妾；外人与下人（伙计/家丁/护院）无相公特召一律阻断或引至门房/茶坊
+  // 通用跨城保护：常规后台作息走动（非特召/赴约/出差/押解/迁居）严禁跨城瞬移
+  if (reason === 'world' && !isSummonNote && !/赴约|出差|商队|调任|征伐|南巡|亲征|收监|押解|归位|归家|入府|嫁/.test(String(note || ''))) {
+    const fromPl = a.location ? world.places[a.location] : null;
+    const toPl = world.places[placeId];
+    const cityNorm = (pl, pid) => {
+      if (!pl) return '';
+      if (pl.city) return String(pl.city).replace(/府$/, '');
+      if (/^(palace_|capital_)/.test(String(pid || ''))) return '京城';
+      if (/^(husband_room|wang_mansion|yang_mansion|tea_house|street|dock|yamen|linjiang_|place_44)/.test(String(pid || ''))) return '临江';
+      const nm = String(pl.name || '');
+      if (/紫禁城|京城|京师/.test(nm)) return '京城';
+      if (/临江/.test(nm)) return '临江';
+      return '';
+    };
+    const cFrom = cityNorm(fromPl, a.location);
+    const cTo = cityNorm(toPl, placeId);
+    if (cFrom && cTo && cFrom !== cTo) {
+      return { ok: false, error: `常规作息禁止跨城瞬移（${cFrom}→${cTo}）` };
+    }
+  }
+
+  // 单一入口铁律：仅针对【相公王府/王宅私密寝室】（绝不把紫禁城妃嫔暖阁或他人自家内室误判为王府寝室！）
   try {
     const destPlace = world.places[placeId];
     const role = String(a.role || '');
-    const isMasterFamily = actorId === 'husband'
-      || Boolean(a.household)
-      || a.spouse === 'husband'
-      || ['waner', 'yunnia', 'xiaocui', 'yangzhenhua'].includes(actorId)
-      || /正妻|正室|平妻|大娘子|二房|如夫人|侧室|侍妾|通房/.test(role);
-    if (!isMasterFamily && isChamberRoom(destPlace) && !SUMMON_NOTE_RE.test(String(note || ''))) {
-      if (/伙计|跑堂/.test(role)) {
-        placeId = world.places?.tea_house ? 'tea_house' : 'street';
-      } else if (/统领|亲兵|侍卫|护卫|军士|武官|副将|参将|千总|百户/.test(role) || actorId.startsWith('general_')) {
-        const barracks = Object.keys(world.places || {}).find((id) => /私兵值房|侍卫营|校场|马厩|门房/.test(String(world.places[id]?.name || '')));
-        placeId = barracks || 'husband_room__barracks';
-      } else {
-        const gate = Object.keys(world.places || {}).find((id) => /朱漆大门|门房|外院|门头|大门/.test(String(world.places[id]?.name || '')));
-        placeId = gate || (world.places?.tea_house ? 'tea_house' : 'street');
-      }
-    }
-
-    const outerStaff = /家丁|护院|门房|小厮|马夫|车夫|脚夫/.test(role);
-    // 回自己家（住处本身、或住处所在的宅子）不算"闯别家内室"
+    const isHusbandMansionPlace = Boolean(
+      destPlace?.owner === 'husband'
+      || /^(husband_room|wang_mansion|capital_mansion)/.test(String(placeId))
+      || /提督王府|临江·王宅/.test(String(destPlace?.name || ''))
+    );
     const homeId = String(a.home || '');
     const goingHome = Boolean(homeId) && (
       String(placeId) === homeId
       || String(world.places?.[homeId]?.parent || '') === String(placeId)
       || String(destPlace?.parent || '') === homeId
     );
-    if (outerStaff && !goingHome && isInnerRoom(destPlace) && !/当值|值房|通禀允入/.test(String(note || '')) && !SUMMON_NOTE_RE.test(String(note || ''))) {
-      if (/离场|送客|退下|去忙|散了/.test(String(note || ''))) {
-        const gate = Object.keys(world.places || {}).find((id) => /朱漆大门|门房|外院|门头|大门/.test(String(world.places[id]?.name || '')));
-        if (gate) placeId = gate;
+    const isMasterFamily = actorId === 'husband'
+      || Boolean(a.household)
+      || a.spouse === 'husband'
+      || ['waner', 'yunnia', 'xiaocui', 'yangzhenhua'].includes(actorId)
+      || /正妻|正室|平妻|大娘子|二房|如夫人|侧室|侍妾|通房/.test(role);
+    if (isHusbandMansionPlace && !isMasterFamily && !goingHome && isChamberRoom(destPlace) && !isSummonNote) {
+      const isCapitalMansion = String(placeId).startsWith('capital_mansion') || /京师·提督王府/.test(String(destPlace?.name || ''));
+      if (/伙计|跑堂/.test(role) && !isCapitalMansion) {
+        placeId = world.places?.tea_house ? 'tea_house' : 'street';
+      } else if (/统领|亲兵|侍卫|护卫|军士|武官|副将|参将|千总|百户/.test(role) || actorId.startsWith('general_')) {
+        const barracks = isCapitalMansion
+          ? (world.places?.capital_mansion__gate ? 'capital_mansion__gate' : 'capital_mansion')
+          : (world.places?.husband_room__barracks ? 'husband_room__barracks' : 'husband_room__gate');
+        if (world.places?.[barracks]) placeId = barracks;
       } else {
-        const hall = Object.keys(world.places || {}).find((id) => /议事厅/.test(String(world.places[id]?.name || '')));
-        if (hall) placeId = hall;
+        // 严格只引至对应王府自家大门，绝不全图乱搜把人踹去别人家的杨府朱漆大门！
+        const ownGate = isCapitalMansion
+          ? (world.places?.capital_mansion__gate ? 'capital_mansion__gate' : 'capital_street')
+          : (world.places?.husband_room__gate ? 'husband_room__gate' : (world.places?.tea_house ? 'tea_house' : 'street'));
+        if (world.places?.[ownGate]) placeId = ownGate;
+      }
+    }
+
+    const outerStaff = /家丁|护院|门房|小厮|马夫|车夫|脚夫/.test(role);
+    if (outerStaff && isHusbandMansionPlace && !goingHome && isInnerRoom(destPlace) && !/当值|值房|通禀允入/.test(String(note || '')) && !isSummonNote) {
+      const isCapitalMansion = String(placeId).startsWith('capital_mansion') || /京师·提督王府/.test(String(destPlace?.name || ''));
+      if (/离场|送客|退下|去忙|散了/.test(String(note || ''))) {
+        const gate = isCapitalMansion ? 'capital_mansion__gate' : 'husband_room__gate';
+        if (world.places?.[gate]) placeId = gate;
+      } else {
+        const hall = isCapitalMansion ? 'capital_mansion__hall' : 'husband_room__council';
+        if (world.places?.[hall]) placeId = hall;
       }
     }
   } catch { /* 忽略 */ }

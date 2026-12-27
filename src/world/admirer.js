@@ -443,10 +443,10 @@ export function purifyWorldBeauties(world) {
     }
   }
 
-  // 3. 确保 6 位慕名红颜（3 位待字才女 + 3 位有夫之妇少妇）入世
+  // 3. 确保预设四界红颜入世，并自愈因旧版地点合并而被误迁至临江茶坊的京城红颜
   for (const spec of PRESET_ADMIRERS) {
+    const loc = world.places[spec.location] ? spec.location : (spec.city === '京城' ? 'capital_street' : 'tea_house');
     if (!world.actors[spec.id]) {
-      const loc = world.places[spec.location] ? spec.location : (spec.city === '京城' ? 'capital_street' : 'tea_house');
       world.actors[spec.id] = {
         id: spec.id,
         name: spec.name,
@@ -471,6 +471,26 @@ export function purifyWorldBeauties(world) {
         ],
       };
       addedAdmirers++;
+    } else {
+      const cur = world.actors[spec.id];
+      // 若为京城红颜且未入临江王府，之前被旧 state.js 误把 home/location 重定向到临江 tea_house，自愈归回京城翠微茶楼
+      if (spec.city === '京城' && !cur.household && world.places[spec.location]) {
+        if (cur.home === 'tea_house' || cur.home === 'street' || !world.places[cur.home]) {
+          cur.home = spec.location;
+        }
+        if (cur.location === 'tea_house' || cur.location === 'street' || !world.places[cur.location]) {
+          cur.location = spec.location;
+          relocated++;
+        }
+        cur.city = '京城';
+        if (Array.isArray(cur.schedule) && cur.schedule.some((s) => s?.place === 'tea_house' || s?.place === 'street')) {
+          cur.schedule = [
+            { at: 9, do: '在雅室品茗抚琴理妆', place: spec.location },
+            { at: 15, do: '在轩窗临风远眺，暗盼提督身影', place: spec.location },
+            { at: 20, do: '回闺室剪烛写笺', place: spec.location },
+          ];
+        }
+      }
     }
   }
 

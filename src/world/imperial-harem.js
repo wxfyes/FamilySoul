@@ -610,6 +610,21 @@ export function ensureImperialHarem(world) {
         cur.location = spec.location;
         cur.schedule = spec.schedule;
       }
+      // 跨城流放自愈：若未入王府的深宫皇室/妃嫔/内廷人员被旧版门禁误流放到京城紫禁城外（如临江杨府大门、青石板长街），立即归位各自寝殿
+      if (!cur.household) {
+        const curPl = world.places?.[cur.location];
+        const inCapital = Boolean(
+          cur.location && (
+            String(cur.location).startsWith('palace_')
+            || String(cur.location).startsWith('capital_')
+            || curPl?.city === '京城'
+            || /紫禁城|京城|京师/.test(String(curPl?.name || ''))
+          )
+        );
+        if (!inCapital) {
+          cur.location = spec.location;
+        }
+      }
       if (!cur.location || !world.places?.[cur.location]) cur.location = spec.location;
       if (!cur.home || !world.places?.[cur.home]) cur.home = spec.home;
       if (!Array.isArray(cur.schedule) || cur.schedule.length === 0) cur.schedule = spec.schedule;

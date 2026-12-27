@@ -3441,13 +3441,17 @@ function __loadStateInner(dataDir) {
     flags: { ...base.flags, ...(raw.flags || {}) },
   };
 
-  // ── 自愈：将分裂的动态子场所归并回主建筑（解决县衙后堂/长街分裂导致的幽灵隔离死锁）──
+  // ── 自愈：仅归并早年临江无主动态分裂子场所（严禁误删京城翠微茶楼、正阳门大街或各州府正规场所！）──
   try {
     const places = resWorld.places || {};
     const actors = resWorld.actors || {};
     for (const [pid, p] of Object.entries(places)) {
-      if (!p || pid === 'yamen' || pid === 'street' || pid === 'tea_house' || pid === 'jiusi' || pid === 'restaurant' || pid === 'jail_male' || pid === 'jail_female' || pid === 'tea_stall') continue;
+      if (!p || !p.dynamic) continue;
+      if (pid === 'yamen' || pid === 'street' || pid === 'tea_house' || pid === 'jiusi' || pid === 'restaurant' || pid === 'jail_male' || pid === 'jail_female' || pid === 'tea_stall') continue;
+      if (/^(capital_|palace_|linjiang_|place_44)/.test(pid)) continue;
+      if (p.city && p.city !== '临江府' && p.city !== '临江') continue;
       const nm = String(p.name || '');
+      if (/京城|京师|紫禁城|苏州|杭州|扬州|松江|金陵|江宁|广州|成都|登州|襄阳|徐州|淮安/.test(nm)) continue;
       let targetPid = null;
       if (!/(牢|狱|茶摊)/.test(nm) && /(县衙|后堂|县衙后堂|后院|偏厅)/.test(nm) && places.yamen) targetPid = 'yamen';
       else if (/(长街|青石板|大街)/.test(nm) && places.street) targetPid = 'street';
