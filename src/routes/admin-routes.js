@@ -15,6 +15,7 @@ import { formatPregnancy, pregnancyStageInfo } from '../world/pregnancy.js';
 import { FISCAL_CATALOG, computeFiscalProjection, applyFiscalPolicy, donateToTreasury } from '../world/treasury-reform.js';
 import { pickProactiveAdmirerLetter } from '../world/admirer.js';
 import { settleConsummation } from '../world/bedchamber.js';
+import { fallbackName } from '../world/migration.js';
 import { openCorrespondence } from '../world/correspondence.js';
 import { detectDrift, collectDrifters, buildDriftPrompt, applyPlacements } from '../world/society.js';
 import { readRecentEvents, shichenOf, saveState, worldDate, loadState } from '../world/state.js';
@@ -291,30 +292,46 @@ export async function handleAdminRoutes(req, res, ctx) {
 
 
   // 验收/维护：全服重名改正 POST /api/admin/name-dedupe
+  // 按尊卑/核心程度优先保留皇室、妻妾、四界红颜原名，给撞名路人/帮佣/离线旧号换全新唯一古风真名
   if (req.method === 'POST' && pathname === '/api/admin/name-dedupe') {
     try {
       const member = resolveMember(req, url);
       if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效' });
-      // 用活的世界对象（peek 缓存）改名，别改完文件、线上还是旧名
       const world = peek(DATA_DIR);
       const keep = new Set();
       const all = Object.values(world.actors || {}).filter((a) => a && !a.dead && a.name);
-      all.sort((a, b) => (Number(a.createdDay) || 0) - (Number(b.createdDay) || 0));
+      const keepScore = (a) => {
+        const id = String(a.id || '');
+        if (id === 'husband') return 1000;
+        if (a.humanBound) return 950;
+        if (id === 'emperor' || a.royal || /^(empress_|prince_|princess_|consort_)/.test(id)) return 900;
+        if (a.household || a.spouse === 'husband' || ['waner', 'yunnia', 'xiaocui', 'yangzhenhua', 'zhanjing', 'suyingxue', 'yangcaiyun', 'liuwenxia', 'yangshenzhi'].includes(id)) return 850;
+        if (a.origin === 'admirer' || id.startsWith('admirer_')) return 800;
+        if (/^(general_|official_|county_|staff_bj_)/.test(id) || /尚书|知府|知县|总兵|提督|首辅|巡抚/.test(String(a.role || ''))) return 700;
+        if (id.startsWith('usr_')) return 100; // 未绑定在线成员的早期测试游侠号让位于正式红颜
+        if (id.startsWith('npc_demo_') || id.startsWith('npc_17')) return 50;
+        return 300;
+      };
+      // 高优先级先入 keep，永久保原名；低优先级撞名路人换新真名
+      all.sort((a, b) => keepScore(b) - keepScore(a) || (Number(a.createdDay) || 0) - (Number(b.createdDay) || 0));
       const renamed = [];
       for (const a of all) {
         if (!keep.has(a.name)) { keep.add(a.name); continue; }
-        if (a.id === 'husband' || String(a.id).startsWith('usr_')) continue;
+        if (a.id === 'husband' || a.humanBound) continue;
         const base = a.name;
-        const suf = ['二', '三', '四', '五', '六', '七', '八', '九', '十'];
-        let nm = base;
-        for (let i = 0; i < suf.length && keep.has(nm); i += 1) nm = base + suf[i];
-        if (keep.has(nm)) continue;
-        renamed.push(`${base}→${nm}`);
+        let nm = '';
+        for (let tries = 0; tries < 24; tries += 1) {
+          const cand = fallbackName(world, a.gender === 'female' ? 'female' : 'male');
+          if (cand && !keep.has(cand) && cand !== base) { nm = cand; break; }
+        }
+        if (!nm || keep.has(nm)) continue;
+        renamed.push(`${base}(${a.role || a.id})→${nm}`);
         a.name = nm;
         keep.add(nm);
       }
       saveState(DATA_DIR, world);
-      return sendJson(res, 200, { ok: true, renamed: renamed.length, sample: renamed.slice(0, 12) });
+      console.log(`[NameDedupe] 全服重名清零完成：改正 ${renamed.length} 人`);
+      return sendJson(res, 200, { ok: true, renamed: renamed.length, sample: renamed });
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: err.message });
     }

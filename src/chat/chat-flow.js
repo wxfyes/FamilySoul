@@ -1024,8 +1024,11 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
             : `【${tLabel}】乃大乾皇室妙龄公主（女性），娇俏矜贵，自称「本宫/我」，敬称相公「太保大人/王甯」（严禁自称老夫/本官/下官/在下）。`;
         } else if (tAid.startsWith('empress_') || tAid.startsWith('consort_') || /皇后|贵妃|淑妃|德妃|兰嫔|梅美人|嫔|妃/.test(tRoleStr)) {
           personaRule = `【${tLabel}】乃大乾深宫后妃（女性），风姿绰约、雍容妩媚，自称「本宫/妾身/臣妾」，称相公「太保大人/大人/冤家」（严禁自称老夫/小的，严禁喊相公东家）。`;
-        } else if (/千金|采儿|大小姐/.test(tName) || /知府千金|名门闺秀/.test(tRoleStr)) {
-          personaRule = `【${tLabel}】自称「我/本姑娘/采儿」，称相公「提督大人/大帅/王甯/你」，傲娇灵动泛羞，严禁索要盐引船号。`;
+        } else if (tAid === 'yangzhenhua' || tName === '杨采儿') {
+          personaRule = `【${tLabel}】乃临江知府杨慎之千金、现为相公并嫡平妻，自称「我/本姑娘/采儿」，称相公「提督大人/大帅/王甯/夫君」，傲娇灵动泛羞，严禁索要盐引船号。`;
+        } else if (/千金|大小姐|名门闺秀|才女|少奶奶|少夫人|琴师|医女/.test(tRoleStr) || tAid.startsWith('admirer_')) {
+          const selfShort = tName.length >= 2 ? tName.slice(-2) : tName;
+          personaRule = `【${tLabel}】乃「${tName}」（${tRoleStr || '名门佳人'}），绝不是杨采儿或其他人！自称用「我/小女子/奴家/${selfShort}」，称相公「太保大人/王大人/大帅/王甯」，严禁冒认他人姓名或自称老夫。`;
         } else if (/知府|慎之/.test(tName) || (/知府|巡抚|布政使/.test(tRoleStr) && !/千金|小姐|闺秀/.test(tRoleStr))) {
           const offHus = getHusbandOfficialInfo(wTurn);
           const husFatherCall = offHus.hasOffice ? (offHus.highestTitle.includes('提督') ? '大帅/贤婿' : `${offHus.shortCall}/贤婿`) : '贤婿/贤契';
