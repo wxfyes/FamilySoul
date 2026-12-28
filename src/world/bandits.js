@@ -126,7 +126,22 @@ const KINDS = {
 
 export function ensureBandits(world) {
   world.bandits = world.bandits && typeof world.bandits === 'object' ? world.bandits : {};
+  // 自愈清洗空壳/零兵力残骸，避免列表中出现空白匪患
+  for (const [k, b] of Object.entries(world.bandits)) {
+    if (!b || !b.name || !(Number(b.strength) > 0)) {
+      delete world.bandits[k];
+    }
+  }
   return world.bandits;
+}
+
+/** 判定相公武勋官阶是否已封顶（封顶后不再无限自动刷小毛贼练级） */
+export function isMilitaryRankMaxed(world) {
+  if (!nextPromotion(world)) return true;
+  const offices = world?.court?.offices || {};
+  if (offices.tiduzongbing?.holder === 'husband') return true;
+  const role = String(world?.actors?.husband?.role || world?.actors?.husband?.title || '');
+  return /提督|太保|太宰|国公/.test(role);
 }
 
 function kindOf(ct) {
@@ -160,10 +175,14 @@ export function maybeSpawnBandits(world, events, nextEvent) {
     if (Object.values(world.bandits).some((b) => b && b.homeCity === cityName)) continue;
     if ((perRegion[ct.region || ''] || 0) >= 3) continue;   // 一道最多三股，免得遍地开花
 
+    // 治国联动：若朝廷推行「充裕水陆军备」，地方官兵常备弹压，非高民怨(≥60)或大灾绝不无故冒毛贼
+    const abundantMilitary = world.court?.fiscal?.military === 'abundant';
+    if (abundantMilitary && !disasterToday && num(ct.unrest) < 60) continue;
+
     // 匪不是"民怨到 50 才发生"，是几件事一起：民怨、灾荒、地形、官府兵备
     const rugged = /山|岭|水|湖|泽|关/.test(`${ct.name || ''} ${ct.region || ''}`);
     const weakDefense = num(ct.defense) < 20;
-    let chance = 0.05;
+    let chance = abundantMilitary ? 0.015 : 0.05;
     chance += Math.min(0.3, num(ct.unrest) / 200);
     if (disasterToday) chance += 0.15;
     if (rugged) chance += 0.05;
@@ -416,9 +435,10 @@ export function quellBandits(world, banditId, troops, fromCity) {
   }
   try { ensureOfficialCredentials(world); } catch { /* 忽略 */ }
 
-  // 若余寇已少（且处于完整世界），自动涌现新一批江淮流寇山匪供相公继续征讨升迁
+  // 仅当相公武勋官阶尚未封顶时，才自动补充江淮匪患池供升迁；
+  // 一旦已封满从一品提督/太子太保，剿平一股就少一股，真正迎来「海晏河清 · 四海升平」！
   try {
-    if (Object.keys(world.cities || {}).length >= 3 && Object.keys(world.bandits || {}).length < 4) {
+    if (!isMilitaryRankMaxed(world) && Object.keys(world.cities || {}).length >= 3 && Object.keys(world.bandits || {}).length < 4) {
       ensureActiveBanditWaves(world, 5);
     }
   } catch { /* 忽略 */ }
@@ -435,6 +455,105 @@ export function quellBandits(world, banditId, troops, fromCity) {
     quelledTotal: world.flags.quelledTotal,
     appoint: appoint || '',
     text: `剿平「${b.name}」，缴银 ${lootSilver} 两、粮 ${lootGrain} 石（入随军粮）${captured > 0 ? `，收降卒 ${captured} 人` : ''}${loss > 0 ? `，折兵 ${loss} 人` : ''}，民心大振${appoint}`,
+  };
+}
+
+/**
+ * 传檄各路副将 · 一键清剿天下零星毛贼（单一写入口）
+ * 适用于手握大军的一品提督/太子太保：不必亲手点兵打三五十人的 1~2 阶小毛贼，
+ * 凡兵力 <= 150 且远低于我方战力（<= 我方战力 / 6）的匪患，一键传檄各路副将尽数荡平！
+ */
+export function sweepMinorBanditsByDeputies(world) {
+  ensureBandits(world);
+  try { syncWangjiaToMilitary(world); } catch { /* 忽略 */ }
+  const wang = factionOf(world, 'wangjia');
+  const myPower = factionStrength(world, wang);
+  const rankMaxed = isMilitaryRankMaxed(world);
+
+  if (myPower < 300 && !rankMaxed) {
+    return { ok: false, error: '需总战力满 300 或官至提督/太保，方可传檄各路副将代剿零星毛贼。' };
+  }
+
+  const maxMinorStrength = Math.min(180, Math.max(100, Math.floor(myPower / 6)));
+  const targets = Object.values(world.bandits).filter(
+    (b) => b && b.name && num(b.strength) > 0 && num(b.strength) <= maxMinorStrength,
+  );
+  if (targets.length === 0) {
+    const rem = Object.keys(world.bandits).length;
+    return {
+      ok: false,
+      error: rem === 0 ? '眼下四海升平，天下已无匪患。' : '余下皆为拥兵数百的巨寇大寨，须太保亲点大军出征讨伐！',
+    };
+  }
+
+  let totalSilver = 0;
+  let totalGrain = 0;
+  let totalEnemy = 0;
+  let totalQuelledGain = 0;
+  const names = [];
+
+  for (const b of targets) {
+    const st = num(b.strength);
+    totalEnemy += st;
+    totalSilver += round2(Math.max(5, num(b.silver) || st * 0.4));
+    totalGrain += round2(Math.max(10, num(b.grain) || st * 0.8));
+    totalQuelledGain += (num(b.tier) >= 3 ? 3 : (num(b.tier) === 2 ? 2 : 1));
+    names.push(b.name);
+    // 顺手平复该城民怨
+    const ct = world.cities?.[b.homeCity];
+    if (ct) {
+      ct.unrest = Math.max(0, round2(num(ct.unrest) - 8));
+      ct.defense = Math.min(100, round2(num(ct.defense) + 3));
+    }
+    delete world.bandits[b.id];
+  }
+
+  totalSilver = round2(totalSilver);
+  totalGrain = round2(totalGrain);
+  // 压倒性兵力代剿：极轻折损（最多 0~2 人）
+  const loss = totalEnemy >= 200 ? 2 : (totalEnemy >= 80 ? 1 : 0);
+
+  world.assets = world.assets || {};
+  world.assets.silver = round2(num(world.assets.silver) + totalSilver);
+  if (wang) {
+    wang.grain = round2(num(wang.grain) + totalGrain);
+  }
+  world.flags = world.flags || {};
+  world.flags.quelledTotal = Math.round(num(world.flags.quelledTotal)) + totalQuelledGain;
+
+  try {
+    addFame(world, 'husband', Math.min(15, targets.length * 2), '传檄各路副将清剿天下零星匪患');
+    addRumor(world, {
+      text: `太子太保王甯一道军令传檄诸府副将，一日之内连破「${names.slice(0, 3).join('、')}」等 ${targets.length} 股流寇，商道畅通，百姓拍手称快`,
+      tone: 1,
+      weight: 8,
+      reach: 85,
+    });
+  } catch { /* 忽略 */ }
+
+  let appoint = '';
+  for (let step = 0; step < 3; step += 1) {
+    const promo = maybePromote(world);
+    if (!promo) break;
+    appoint += promo;
+  }
+
+  const remainingCount = Object.keys(world.bandits).length;
+  const peaceNote = remainingCount === 0
+    ? '\n🕊️ 海晏河清 · 四海升平，天下匪患已尽数荡平！'
+    : `\n（尚余 ${remainingCount} 股大型巨寇盘踞一方，待太保日后亲征。）`;
+
+  return {
+    ok: true,
+    win: true,
+    sweptCount: targets.length,
+    names,
+    lootSilver: totalSilver,
+    lootGrain: totalGrain,
+    loss,
+    remainingCount,
+    appoint,
+    text: `一道提督令箭传檄各路副将，雷霆扫平【${names.join('、')}】共 ${targets.length} 股零星毛贼！\n缴获白银 ${totalSilver} 两、随军粮草 ${totalGrain} 石${loss > 0 ? `，轻损哨兵 ${loss} 人` : '，全军零阵亡'}。${appoint}${peaceNote}`,
   };
 }
 

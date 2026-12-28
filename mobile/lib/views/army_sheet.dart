@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/api_client.dart';
 
@@ -547,6 +548,55 @@ class _ArmySheetState extends State<ArmySheet> {
     }
   }
 
+  /// 传檄各路副将 · 一键清剿天下零星毛贼
+  Future<void> _sweepBandits() async {
+    if (_busy) return;
+    HapticFeedback.mediumImpact();
+    setState(() => _busy = true);
+    final r = await widget.api.militaryAction({'action': 'sweep_bandits'});
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final ok = r?['ok'] == true;
+    final text = r?['text']?.toString() ?? r?['error']?.toString() ?? '未能传檄清剿';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1B25),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Colors.white12),
+        ),
+        title: Row(
+          children: [
+            Icon(
+              ok ? Icons.verified_rounded : Icons.info_outline_rounded,
+              color: ok ? const Color(0xFF34D399) : const Color(0xFFFBBF24),
+              size: 22,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              ok ? '传檄大捷 · 偏将扫匪' : '军务回禀',
+              style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+        content: Text(
+          text,
+          style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.55),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('知道了', style: TextStyle(color: _gold, fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
+    await _load();
+    widget.onChanged?.call();
+  }
+
   /// 挥师出征 · 攻城掠地弹窗
   Future<void> _showSiegeDialog() async {
     final availableCities = const [
@@ -1014,12 +1064,57 @@ class _ArmySheetState extends State<ArmySheet> {
                   ),
                 ),
               ]),
-              if (_bandits.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                const Text('周边匪患', style: TextStyle(color: Colors.white54, fontSize: 12.5)),
-                const SizedBox(height: 8),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Text(
+                    _bandits.isEmpty ? '天下治安' : '周边匪患 (${_bandits.length})',
+                    style: const TextStyle(color: Colors.white54, fontSize: 12.5),
+                  ),
+                  const Spacer(),
+                  if (_bandits.isNotEmpty && _strength >= 300)
+                    InkWell(
+                      onTap: _busy ? null : _sweepBandits,
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _green.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: _green.withValues(alpha: 0.5)),
+                        ),
+                        child: const Text(
+                          '📜 传檄副将一键清剿',
+                          style: TextStyle(color: _green, fontSize: 11.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (_bandits.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: _green.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _green.withValues(alpha: 0.3)),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('🕊️ ', style: TextStyle(fontSize: 15)),
+                      Text(
+                        '海晏河清 · 四海升平，眼下天下暂无匪患',
+                        style: TextStyle(color: _green, fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                )
+              else
                 Column(children: [
-                  for (final b in _bandits.take(4))
+                  for (final b in _bandits.take(6))
                     Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1034,8 +1129,10 @@ class _ArmySheetState extends State<ArmySheet> {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text('${b['name'] ?? ''}', style: const TextStyle(color: Colors.white, fontSize: 13)),
-                            Text('${b['homeCity'] ?? ''} · 兵力 ${b['strength'] ?? 0} · ${b['tier'] ?? 1} 阶',
-                                style: const TextStyle(color: Colors.white38, fontSize: 11.5)),
+                            Text(
+                              '${(b['homeCity'] ?? b['city'] ?? '').toString().isNotEmpty ? '${b['homeCity'] ?? b['city']} · ' : ''}兵力 ${b['strength'] ?? 0} · ${b['tier'] ?? 1} 阶',
+                              style: const TextStyle(color: Colors.white38, fontSize: 11.5),
+                            ),
                           ]),
                         ),
                         InkWell(
@@ -1053,7 +1150,6 @@ class _ArmySheetState extends State<ArmySheet> {
                       ]),
                     ),
                 ]),
-              ],
               const SizedBox(height: 18),
               const Text('驻军', style: TextStyle(color: Colors.white54, fontSize: 12.5)),
               const SizedBox(height: 8),

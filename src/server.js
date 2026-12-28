@@ -59,7 +59,7 @@ import { marketSnapshot, grainPrice } from './world/prices.js';
 import { roomPriceAt, propertyPriceAt, priceOf } from './world/pricing.js';
 import { buyGoods, sellGoods, goodsSnapshot } from './world/trade.js';
 import { materializeMigrant, fallbackName } from './world/migration.js';
-import { quellBandits, banditStrengthTotal, nextPromotion, spawnBandit, ensureActiveBanditWaves } from './world/bandits.js';
+import { quellBandits, banditStrengthTotal, nextPromotion, spawnBandit, ensureActiveBanditWaves, sweepMinorBanditsByDeputies, isMilitaryRankMaxed } from './world/bandits.js';
 import { RECRUIT_KINDS } from './world/warfare.js';
 import { maritalTextOf, mensesStatusText, inferGenderFromIdentity, isOddOrInvalidName, isEligibleBeauty } from './world/persona.js';
 import { addFame, fameOf, legitimacy } from './world/reputation.js';
@@ -636,6 +636,21 @@ const server = http.createServer(async (req, res) => {
               const ev = nextEvent(world, {
                 action: 'bandit_failed', actor: 'husband', place: result.city || '临江府',
                 payload: { text: `【战报】王家出兵攻「${result.name || '匪帮'}」不利，折兵 ${result.loss || 0} 人` },
+                isPublic: true,
+              });
+              appendEvents(DATA_DIR, [ev]);
+            }
+          } catch { /* 忽略 */ }
+        }
+        else if (act === 'sweep_bandits') {
+          result = sweepMinorBanditsByDeputies(world);
+          try {
+            if (result?.ok) {
+              const ev = nextEvent(world, {
+                action: 'bandit_swept',
+                actor: 'husband',
+                place: '临江府',
+                payload: { text: `【传檄大捷】太子太保王甯传檄各路副将，一键扫平 ${result.sweptCount || 0} 股零星流寇，缴银 ${result.lootSilver || 0} 两、粮 ${result.lootGrain || 0} 石${result.remainingCount === 0 ? '，四海升平！' : ''}` },
                 isPublic: true,
               });
               appendEvents(DATA_DIR, [ev]);
@@ -3349,7 +3364,7 @@ const server = http.createServer(async (req, res) => {
           let meDirty = false;
           const newCreds = ensureOfficialCredentials(world);
           if (newCreds && newCreds.length > 0) meDirty = true;
-          if (Object.keys(world.cities || {}).length >= 3 && Object.keys(world.bandits || {}).length < 5) {
+          if (!isMilitaryRankMaxed(world) && Object.keys(world.cities || {}).length >= 3 && Object.keys(world.bandits || {}).length < 5) {
             ensureActiveBanditWaves(world, 5);
             meDirty = true;
           }
@@ -3651,11 +3666,13 @@ const server = http.createServer(async (req, res) => {
             return describeRoom(world, meNow?.location) || null;
           } catch { return null; }
         })(),
-        bandits: Object.values(world.bandits || {}).map((b) => ({
-          id: b.id, name: b.name, kind: b.kind, tier: b.tier,
-          strength: Number(b.strength) || 0, leader: b.leader, city: b.homeCity,
-          silver: Number(b.silver) || 0, grain: Number(b.grain) || 0,
-        })),
+        bandits: Object.values(world.bandits || {})
+          .filter((b) => b && b.name && Number(b.strength) > 0)
+          .map((b) => ({
+            id: b.id, name: b.name, kind: b.kind, tier: b.tier,
+            strength: Number(b.strength) || 0, leader: b.leader, city: b.homeCity,
+            silver: Number(b.silver) || 0, grain: Number(b.grain) || 0,
+          })),
         banditsTotal: banditStrengthTotal(world),
         household: (isHusband || (me?.household && me?.spouse === 'husband'))
           ? {
