@@ -1236,7 +1236,7 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
         reply = res.text;
         if (!reply.trim() && allowedActors.length === 0) {
           const locDisp = wP.places?.[hereP]?.name || '此处';
-          reply = `【旁白】：你环顾【${locDisp}】，四下静悄悄的，并无旁人在场。若想寻人说话，可点下方「出门转场」去对方所在之处，或传唤她过来。`;
+          reply = `【旁白】：你环顾「${locDisp}」，四下静悄悄的，并无旁人在场。若想寻人说话，可点下方「舆图行止」或「一键寻人」去找对方，或宣召她过来。`;
         }
       }
     } catch (err) {

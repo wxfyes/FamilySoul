@@ -1,5 +1,5 @@
 import { addItem, itemsOf, getHusbandOfficialInfo } from './items.js';
-import { moveActor } from './position.js';
+import { moveActor, isSameLocation } from './position.js';
 
 /**
  * 姻亲：说亲、婚配、结亲。
@@ -429,7 +429,17 @@ export function executeMarriageAlliance(world, {
     defaultChamberName = '临江·提督王府·侧厢居室';
   }
 
-  const chosenChamber = chamber || defaultChamber;
+  const husLocNow = world.actors?.husband?.location || '';
+  const inCapitalNow = Boolean(
+    /^(capital_|palace_)/.test(String(husLocNow))
+    || /^(capital_|palace_)/.test(String(girl.location || ''))
+    || world.places?.[husLocNow]?.city === '京城'
+    || world.places?.[girl.location]?.city === '京城',
+  );
+  const capitalFallback = formalStatus === '平妻'
+    ? (world.places?.capital_mansion__main ? 'capital_mansion__main' : '')
+    : (world.places?.capital_mansion__east ? 'capital_mansion__east' : (world.places?.capital_mansion__west ? 'capital_mansion__west' : ''));
+  const chosenChamber = chamber || (inCapitalNow && capitalFallback ? capitalFallback : defaultChamber);
 
   // 3. 权威登册入 world.marriages
   let m = world.marriages.find((x) => x && (x.who === girlId || x.wifeId === girlId || x.id === `marriage_${girlId}`));
@@ -473,16 +483,19 @@ export function executeMarriageAlliance(world, {
     };
   }
 
-  // 5. 女方状态确立与入籍王府（幂等守护：已成婚且已有有效现址者绝不强行瞬移打断当前陪伴/剧情）
+  // 5. 女方状态确立与入籍王府
+  // 铁律：若女方此刻正陪在相公身边说话/温存（withHusbandNow），绝不可在办完婚书的瞬间将她千里瞬移搬走导致相公眼前变空房！
   const wasAlreadyMarried = Boolean(girl.household && girl.spouse === 'husband');
+  const withHusbandNow = Boolean(husLocNow && girl.location && isSameLocation(girl.location, husLocNow));
   girl.household = true;
   girl.spouse = 'husband';
   girl.marital = 'married';
   girl.role = formalRank;
   const rawTitle = String(girl.title || girl.label || girlName);
   girl.title = rawTitle.startsWith(`${formalStatus}·`) ? rawTitle : `${formalStatus}·${rawTitle}`;
-  girl.home = 'wang_mansion';
-  if (!wasAlreadyMarried || !girl.location || !world.places?.[girl.location]) {
+  girl.home = chosenChamber.startsWith('capital_mansion') ? 'capital_mansion__main' : 'wang_mansion';
+  girl.quarters = chosenChamber;
+  if (!withHusbandNow && (!wasAlreadyMarried || !girl.location || !world.places?.[girl.location])) {
     const mv = moveActor(world, girlId, chosenChamber, 'ui', '大婚入府安居');
     if (!mv?.ok) girl.location = chosenChamber;
   }
@@ -565,12 +578,13 @@ export function executeMarriageAlliance(world, {
   }
 
   console.log(`[MarriageEngine] 礼法成亲推演完毕：${girlName} 礼聘为王府【${formalRank}】，婚书入囊，厢房【${chosenChamber}】`);
+  const prettyCert = String(certName || '').startsWith('《') ? certName : `《${certName}》`;
   return {
     ok: true,
     marriage: m,
     girl,
     certName,
-    line: `（两府官押齐备，吉日良辰，${girlName}已明媒正娶迎入王府东厢暖阁为${formalRank}，《${certName}》已稳妥存入您的随身行囊！）`,
+    line: `（两府官押齐备，吉日良辰，${girlName}已明媒正娶迎入王府为${formalRank}，${prettyCert}已稳妥存入您的随身行囊！）`,
   };
 }
 

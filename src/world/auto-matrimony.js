@@ -135,7 +135,8 @@ export function autoResolveMatrimony(world, { sayText = '', partnerId = null } =
       world.milestones.unshift(msText);
     }
 
-    const notice = `（礼部与府衙官押文书已办妥，${targetActor.name}正式名分已入王府家谱，《${res.certName}》已稳妥收录入随身行囊，天下大事记已全自动落账！）`;
+    const prettyCert = String(res.certName || '').startsWith('《') ? res.certName : `《${res.certName}》`;
+    const notice = `（礼部与府衙官押文书已办妥，${targetActor.name}正式名分已入王府家谱，${prettyCert}已稳妥收录入随身行囊，天下大事记已全自动落账！）`;
     return { triggered: true, notice, girlName: targetActor.name, certName: res.certName };
   }
 
