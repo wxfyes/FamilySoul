@@ -652,3 +652,38 @@ export function pickProactiveAdmirerLetter(world, { forceAnyCity = false, prefer
     isLetter: true,
   };
 }
+
+/**
+ * 判定一位佳人的红颜密信是否仍处于「待赴约」状态（单一真相源）
+ */
+export function isInvitePending(actor, nowMs = Date.now(), maxAgeMs = 72 * 3600 * 1000) {
+  if (!actor || actor.dead || !actor.pendingInvite) return false;
+  if (actor.pendingInvite.fulfilled) return false;
+  const age = nowMs - Number(actor.pendingInvite.at || 0);
+  if (age >= maxAgeMs || age < 0) return false;
+  return true;
+}
+
+/**
+ * 核销一位佳人的红颜密信待赴约状态（单一写入口）
+ * 触发时机：赴约聊上话 / 离开曾赴约过的房间 / 圆房承欢 / 迎娶入府
+ */
+export function fulfillPendingInvite(world, actor, reason = '已赴约') {
+  if (!actor || !actor.pendingInvite || actor.pendingInvite.fulfilled) return false;
+  actor.pendingInvite.fulfilled = true;
+  actor.pendingInvite.fulfilledAt = Date.now();
+  actor.pendingInvite.fulfilledReason = reason;
+  // 同步核销 correspondence 里该人未完结的同源密信
+  try {
+    if (Array.isArray(world?.correspondence)) {
+      for (const c of world.correspondence) {
+        if (!c || c.status === 'handled' || c.status === 'declined') continue;
+        if (c.fromId === actor.id && (c.kind === 'letter' || c.source === '红颜香笺' || c.source === '大内秘传')) {
+          c.status = 'handled';
+          c.handledAt = Date.now();
+        }
+      }
+    }
+  } catch { /* 忽略 */ }
+  return true;
+}

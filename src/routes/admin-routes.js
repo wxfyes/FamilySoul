@@ -13,7 +13,7 @@ import { roomForHour } from '../world/room-life.js';
 import { peek, buildMorningReport, refreshPropertyIncomes, queueProactive, fastForwardDays } from '../world/clock.js';
 import { formatPregnancy, pregnancyStageInfo } from '../world/pregnancy.js';
 import { FISCAL_CATALOG, computeFiscalProjection, applyFiscalPolicy, donateToTreasury } from '../world/treasury-reform.js';
-import { pickProactiveAdmirerLetter } from '../world/admirer.js';
+import { pickProactiveAdmirerLetter, fulfillPendingInvite, isInvitePending } from '../world/admirer.js';
 import { settleConsummation } from '../world/bedchamber.js';
 import { fallbackName } from '../world/migration.js';
 import { openCorrespondence } from '../world/correspondence.js';
@@ -1681,6 +1681,35 @@ export async function handleAdminRoutes(req, res, ctx) {
         });
         saveState(DATA_DIR, world);
         return sendJson(res, 200, { ok: true, result: divRes });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: err.message });
+      }
+    }
+
+    // 9.40 核销已入府/已成相好的历史红颜密信旧红点 POST /api/admin/invites/cleanup
+    if (req.method === 'POST' && pathname === '/api/admin/invites/cleanup') {
+      try {
+        const world = peek(DATA_DIR);
+        const cleared = [];
+        for (const a of Object.values(world.actors || {})) {
+          if (!a || a.dead || !isInvitePending(a)) continue;
+          const alreadyDone = Boolean(
+            a.household
+            || a.spouse === 'husband'
+            || a.intimacy?.consummated
+            || a.relations?.husband?.lover
+            || a.bondsWithHusband === '相好',
+          );
+          if (alreadyDone) {
+            fulfillPendingInvite(world, a, a.household ? '已迎娶入府' : '已赴约成相好');
+            cleared.push(a.name);
+          }
+        }
+        if (cleared.length > 0) saveState(DATA_DIR, world);
+        const remaining = Object.values(world.actors || {})
+          .filter((a) => a && !a.dead && isInvitePending(a))
+          .map((a) => a.name);
+        return sendJson(res, 200, { ok: true, clearedCount: cleared.length, cleared, remainingCount: remaining.length, remaining });
       } catch (err) {
         return sendJson(res, 500, { ok: false, error: err.message });
       }

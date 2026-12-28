@@ -18,6 +18,7 @@ import { loadState, saveState } from '../world/state.js';
 import { parseWorldTags, applyWorldTags, recordReceipt, markReceiptHit } from '../world/dispatch.js';
 import { prepareRitual, enforceRitualAnswer } from '../world/ritual.js';
 import { evaluateBedIntent, resolveBedPartner, buildBedChamberPrompt, isBedPartnerReady, settleConsummation, detectConsummationFromNarrative } from '../world/bedchamber.js';
+import { fulfillPendingInvite, isInvitePending } from '../world/admirer.js';
 import { ensurePresence } from '../world/scene.js';
 import { applySummon } from '../world/summon.js';
 import { auditReply } from '../world/audit.js';
@@ -1300,6 +1301,21 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
       } catch (eCons) {
         console.warn('[BedChamber] 事后落账异常:', eCons.message);
       }
+      // 密信赴约自动核销：相公已亲临密信约见之所并与发信佳人完成了本轮对话，自动销掉「待赴约」红点！
+      try {
+        const wInv = loadState(svc.dataDir);
+        const hLoc = wInv.actors?.husband?.location;
+        if (hLoc) {
+          let invDirty = false;
+          for (const a of Object.values(wInv.actors || {})) {
+            if (!a || a.dead || a.id === 'husband') continue;
+            if (isSameLocation(a.location, hLoc) && isInvitePending(a)) {
+              if (fulfillPendingInvite(wInv, a, '赴约叙话')) invDirty = true;
+            }
+          }
+          if (invDirty) saveState(svc.dataDir, wInv);
+        }
+      } catch { /* 忽略 */ }
     }
 
     // 真人扮演世界人物：整块重写——模型出「【说话人】台词」，引擎逐段校验

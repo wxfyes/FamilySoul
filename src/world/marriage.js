@@ -1,5 +1,6 @@
 import { addItem, itemsOf, getHusbandOfficialInfo } from './items.js';
 import { moveActor, isSameLocation } from './position.js';
+import { fulfillPendingInvite } from './admirer.js';
 
 /**
  * 姻亲：说亲、婚配、结亲。
@@ -490,6 +491,8 @@ export function executeMarriageAlliance(world, {
   girl.household = true;
   girl.spouse = 'husband';
   girl.marital = 'married';
+  // 既已迎娶入府，自动核销婚前红颜邀约密信红点
+  try { fulfillPendingInvite(world, girl, '迎娶入府'); } catch { /* 忽略 */ }
   girl.role = formalRank;
   const rawTitle = String(girl.title || girl.label || girlName);
   girl.title = rawTitle.startsWith(`${formalStatus}·`) ? rawTitle : `${formalStatus}·${rawTitle}`;

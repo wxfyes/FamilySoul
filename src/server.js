@@ -19,7 +19,7 @@ import {
   listCorrespondence, getCorrespondence, markCorrespondence, appendCorrespondence,
   setCorrespondenceStatus, openCorrespondence,
 } from './world/correspondence.js';
-import { pickProactiveAdmirerLetter } from './world/admirer.js';
+import { pickProactiveAdmirerLetter, fulfillPendingInvite, isInvitePending } from './world/admirer.js';
 import { buildWorldHub } from './world/hub.js';
 import { detectDrift, collectDrifters, buildDriftPrompt, applyPlacements, shouldHeal } from './world/society.js';
 import { readRecentEvents, shichenOf, saveState, appendEvents, nextEvent } from './world/state.js';
@@ -2328,21 +2328,26 @@ const server = http.createServer(async (req, res) => {
             }
           }
         } catch { /* 忽略 */ }
-        // 登门拜见岳家联动：相公亲抵岳父府邸与岳父相见，自动销掉“未登门敬茶”待办并提升岳父信任 +10，彻底归心！
+        // 登门拜见岳家 + 赴约离开自动核销：
+        // 1) 抵达岳府见岳父自动销“未登门”并升信任；
+        // 2) 从曾与发信佳人同处的房间离开时，自动核销其密信红点，杜绝赴过约却一直死挂！
         try {
           if (actorId === 'husband' && me2?.location) {
-            let inLawDirty = false;
+            let postGoDirty = false;
             for (const a of Object.values(after.actors || {})) {
-              if (!a || a.dead || !a.inLawOf) continue;
-              if (isSameLocation(a.location, me2.location) && a.visitedBySonInLaw === false) {
+              if (!a || a.dead) continue;
+              if (a.inLawOf && isSameLocation(a.location, me2.location) && a.visitedBySonInLaw === false) {
                 a.visitedBySonInLaw = true;
                 a.relations = a.relations || {};
                 a.relations.husband = a.relations.husband || { trust: 75, desire: 0, fear: 0, grievance: 0 };
                 a.relations.husband.trust = Math.min(100, (Number(a.relations.husband.trust) || 75) + 10);
-                inLawDirty = true;
+                postGoDirty = true;
+              }
+              if (prevLocation && prevLocation !== me2.location && isSameLocation(a.location, prevLocation) && isInvitePending(a)) {
+                if (fulfillPendingInvite(after, a, '赴约完毕离场')) postGoDirty = true;
               }
             }
-            if (inLawDirty) saveState(DATA_DIR, after);
+            if (postGoDirty) saveState(DATA_DIR, after);
           }
         } catch { /* 忽略 */ }
 

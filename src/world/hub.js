@@ -13,6 +13,7 @@ import { isSameLocation } from './position.js';
 import { formatPregnancy } from './pregnancy.js';
 import { computeFiscalProjection } from './treasury-reform.js';
 import { getPropertyNominalIncome, isPropertyOperational } from './properties.js';
+import { isInvitePending } from './admirer.js';
 
 function cleanPlaceShort(name = '', stripPrefix = '') {
   let s = String(name || '').trim();
@@ -23,8 +24,7 @@ function cleanPlaceShort(name = '', stripPrefix = '') {
 }
 
 function isActorInviting(a, nowMs) {
-  if (!a || !a.pendingInvite) return false;
-  return (nowMs - Number(a.pendingInvite.at || 0)) < 72 * 3600 * 1000;
+  return isInvitePending(a, nowMs, 72 * 3600 * 1000);
 }
 
 export function buildWorldHub(world, actorId = 'husband') {

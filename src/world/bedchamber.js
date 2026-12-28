@@ -8,6 +8,7 @@
  */
 
 import { addMemory } from './memory.js';
+import { fulfillPendingInvite } from './admirer.js';
 
 // 开启私密亲密意图：包含明确暗号 12345，或宽衣解带、侍寝、同房、圆房、上榻云雨等自然中文床笫欢好动作
 const BED_START_RE = /(?:^|[^0-9])123456?(?:[^0-9]|$)|宽衣解带|宽衣|褪去衣衫|褪衣|脱光|脱衣侍寝|侍寝|行房|同房|圆房|上榻|上床|云雨|翻云覆雨|入帐欢好|动情欢爱|欢好|欢爱|承欢|要了你|睡了你|睡过|含口龙根|褪去亵衣|抱上榻|抱上床|推倒在榻|推倒在床|解开衣带|缠绵一番|做爱|插进去|干你|宠幸|临幸|占有你|压在身下|射进|射在|射给你|内射|破身|开苞|承宠|鱼水之欢|春宵|巫山云雨|共赴巫山/;
@@ -192,6 +193,8 @@ export function settleConsummation(world, actorId, {
   if (!who.household && viewerId === 'husband') {
     who.bondsWithHusband = '相好';
   }
+  // 既已赴约欢好，自动核销其待赴约密信红点
+  try { fulfillPendingInvite(world, who, '赴约承欢'); } catch { /* 忽略 */ }
 
   if (boostRelations && !withinCooldown) {
     rel.desire = Math.min(100, Math.round((Number(rel.desire) || 0) + 8));

@@ -105,7 +105,7 @@ export function resolveTurnTarget({ world, viewerId = 'husband', say = '', prese
 
   // ③.5 刚发密信邀约相公来此处赴会的正主红颜：相公依约登门未点名时，由发信邀约佳人绝对优先主答，绝不让无关旁人（如瑞王）抢麦胡编！
   const nowTs = Date.now();
-  const inviter = here.find((a) => a?.pendingInvite && (nowTs - Number(a.pendingInvite.at || 0)) < 48 * 3600 * 1000);
+  const inviter = here.find((a) => a?.pendingInvite && !a.pendingInvite.fulfilled && (nowTs - Number(a.pendingInvite.at || 0)) < 48 * 3600 * 1000);
   if (inviter) {
     return { kind: 'npc', actor: inviter, actorId: inviter.id, named: false };
   }

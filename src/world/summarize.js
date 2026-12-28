@@ -10,6 +10,7 @@ import { recallMemories } from './memory.js';
 import { getHusbandOfficialInfo, ensureOfficialCredentials } from './items.js';
 import { isSameLocation } from './position.js';
 import { formatPregnancy, pregnancyStageInfo, isRoyalConsortMother, isSecretOuterMother } from './pregnancy.js';
+import { isInvitePending } from './admirer.js';
 
 function money(assets) {
   const parts = [];
@@ -370,7 +371,7 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
       const nowMs = Date.now();
       const invitersHere = presentActors.filter((a) => {
         if (!a) return false;
-        if (a.pendingInvite && (nowMs - Number(a.pendingInvite.at || 0)) < 48 * 3600 * 1000 && (!a.pendingInvite.placeId || isSameLocation(a.pendingInvite.placeId, here))) {
+        if (isInvitePending(a, nowMs, 48 * 3600 * 1000) && (!a.pendingInvite.placeId || isSameLocation(a.pendingInvite.placeId, here))) {
           return true;
         }
         return false;
