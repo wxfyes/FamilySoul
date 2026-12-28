@@ -1887,19 +1887,11 @@ function onNewDay(world, events) {
     }
   }
 
-let __dailyIncomeFn = null;
-
-/** 产业当日进项：单一委托调用 properties 领域服务 */
-function dailyIncomeOf(world, prop) {
-  return calculateDailyIncome(world, prop);
-}
-__dailyIncomeFn = dailyIncomeOf;
-
   // 各人的产业各人收：有掌柜归掌柜，没掌柜才进公账
   world.wallets = world.wallets && typeof world.wallets === "object" ? world.wallets : {};
   let income = 0;
   for (const p of world.assets.properties || []) {
-    const gain = dailyIncomeOf(world, p);
+    const gain = calculateDailyIncome(world, p);
     // 工钱：每人每日 0.12 两，从掌柜/东家账上扣；扣不出就有人辞工
     const staff = Number(p.staff) || 0;
     if (staff > 0) {
@@ -3061,7 +3053,7 @@ export function startWorldClock(dataDir, opts = {}) {
 export function refreshPropertyIncomes(world) {
   for (const p of (world?.assets?.properties || [])) {
     try {
-      if (__dailyIncomeFn) __dailyIncomeFn(world, p);
+      calculateDailyIncome(world, p);
     } catch (e) { console.log('[ShopDbg]', p.name, e.message); }
   }
   return (world?.assets?.properties || []).length;
