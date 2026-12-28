@@ -578,10 +578,46 @@ export function executeMarriageAlliance(world, {
  * 单一权威皇室公主赐婚尚主落户引擎（供对话天道自动触发与管理补录共用，杜绝重复代码）
  * 自动完成：立籍王府正室平妻 + 颁下赐婚圣旨入囊 + 皇家妆奁 2000 两入库
  */
-export function grantImperialPrincessMarriage(world, princessIds = []) {
+export function grantImperialPrincessMarriage(world, princessIds = [], { grantor = 'emperor' } = {}) {
   if (!world || !Array.isArray(princessIds) || princessIds.length === 0) {
     return { ok: false, married: [], silverAdded: 0 };
   }
+  const GRANTOR_META = {
+    emperor: {
+      titlePrefix: '大乾皇帝钦赐',
+      docSuffix: '下嫁驸马圣旨',
+      kind: '圣旨',
+      from: '紫禁城乾清宫·天子萧景隆御笔朱批',
+      opening: '奉天承运皇帝诏曰：太子太保兼江南水陆提督王甯忠勇冠绝、屡建奇功，特将',
+      tail: '指婚下嫁为正室平妻，赐白银二千两为皇家妆奁，永结秦晋之好，钦此！',
+      shortLabel: '赐婚圣旨',
+      actorId: 'emperor',
+      actorDesc: '天子萧景隆颁下御笔赐婚圣旨',
+    },
+    empress: {
+      titlePrefix: '大乾中宫皇后懿旨',
+      docSuffix: '赐婚驸马金册',
+      kind: '懿旨',
+      from: '紫禁城坤宁宫·中宫皇后沈知微凤印',
+      opening: '中宫皇后沈氏懿旨：太子太保王甯乃国之柱石、深得六宫敬重，本宫主婚做主，特将',
+      tail: '赐婚下嫁王府为正室平妻，由内务府拨发皇家妆奁白银二千两，着礼部择吉礼成，钦此！',
+      shortLabel: '中宫皇后懿旨',
+      actorId: 'empress_shen',
+      actorDesc: '中宫皇后沈知微于坤宁宫降下凤印懿旨',
+    },
+    dowager: {
+      titlePrefix: '大乾慈宁宫皇太后懿旨',
+      docSuffix: '指婚驸马宝册',
+      kind: '懿旨',
+      from: '紫禁城慈宁宫·圣母皇太后懿旨宝印',
+      opening: '慈宁宫圣母皇太后懿旨：太子太保王甯忠勤可嘉，哀家亲自主婚，特将',
+      tail: '指婚下嫁王府为正室平妻，赏赐皇家妆奁白银二千两，永结百年之好！',
+      shortLabel: '皇太后懿旨',
+      actorId: 'empress_dowager',
+      actorDesc: '圣母皇太后于慈宁宫降下宝印懿旨',
+    },
+  };
+  const gMeta = GRANTOR_META[grantor] || GRANTOR_META.emperor;
   const PRINCESS_META = {
     princess_jianing: { id: 'princess_jianing', label: '嘉宁公主', name: '萧清欢' },
     princess_zhaoyang: { id: 'princess_zhaoyang', label: '昭阳长公主', name: '萧明月' },
@@ -609,14 +645,14 @@ export function grantImperialPrincessMarriage(world, princessIds = []) {
     if (resMarry?.ok) {
       pr.title = `${meta.label}·正室平妻`;
       pr.royal = true;
-      const decreeName = `《大乾皇帝钦赐·${meta.label}${meta.name}下嫁驸马圣旨》`;
-      if (!itemsOf(world, 'husband').some((it) => it && String(it.name || '').includes(meta.label) && String(it.name || '').includes('圣旨'))) {
+      const decreeName = `《${gMeta.titlePrefix}·${meta.label}${meta.name}${gMeta.docSuffix}》`;
+      if (!itemsOf(world, 'husband').some((it) => it && String(it.name || '').includes(meta.label) && /圣旨|懿旨/.test(String(it.name || '')))) {
         addItem(world, {
           name: decreeName,
-          kind: '圣旨',
+          kind: gMeta.kind,
           holder: 'husband',
-          note: `奉天承运皇帝诏曰：太子太保兼江南水陆提督王甯忠勇冠绝、屡建奇功，特将${meta.label}${meta.name}指婚下嫁为正室平妻，赐白银二千两为皇家妆奁，永结秦晋之好，钦此！`,
-          from: '紫禁城乾清宫·天子萧景隆御笔朱批',
+          note: `${gMeta.opening}${meta.label}${meta.name}${gMeta.tail}`,
+          from: gMeta.from,
           day,
         });
       }
@@ -631,7 +667,15 @@ export function grantImperialPrincessMarriage(world, princessIds = []) {
     world.flags.princessBetrothed = true;
   }
 
-  return { ok: married.length > 0, married, silverAdded: married.length * 2000 };
+  return {
+    ok: married.length > 0,
+    married,
+    silverAdded: married.length * 2000,
+    grantor,
+    shortLabel: gMeta.shortLabel,
+    grantorActorId: gMeta.actorId,
+    grantorDesc: gMeta.actorDesc,
+  };
 }
 
 /**

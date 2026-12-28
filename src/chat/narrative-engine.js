@@ -963,60 +963,64 @@ export function executeNarrativeTags({
       }
     } catch { /* 忽略 */ }
 
-    // 8.785 皇室赐婚尚主全自动落户：严格遵循「肯定颁旨 + 无否定语境 + 明确点名具体公主」，严禁否定句误触或盲抓首位公主！
+    // 8.785 皇室赐婚尚主全自动落户（支持天子圣旨 / 中宫皇后懿旨 / 皇太后懿旨）
+    // 严格遵循「主婚人在场 + 肯定准婚/降旨 + 无否定语境 + 明确点名具体公主」，严禁否定句误触或盲抓首位公主！
     try {
       const sayS = String(sayText || '');
       const repS = String(reply || '');
       const wP = loadState(dataDir);
       const husLoc = wP.actors?.husband?.location;
-      const empLoc = wP.actors?.emperor?.location;
-      const emperorPresent = Boolean(husLoc && empLoc && empLoc === husLoc);
+      const atSame = (id) => Boolean(husLoc && wP.actors?.[id] && !wP.actors[id].dead && wP.actors[id].location === husLoc);
+      const grantor = atSame('emperor')
+        ? 'emperor'
+        : (atSame('empress_shen') ? 'empress' : (atSame('empress_dowager') ? 'dowager' : ''));
 
-      // 1. 皇帝拒绝 / 警示 / 推托 / 玩笑吐槽语境守卫（命中任意一项即一票否决）
-      const emperorRefused = /(?:不可|休想|驳回|不准|容后再议|另择佳婿|绝无可能|朕不同意|不会为你|朕不会|不会为谁|只出一次|岂能|岂可|休提|别再挂在嘴上|当朕是月老|拿圣旨做媒|莫要再提|免谈|不曾应允|休得胡言|酒后胡言)/.test(repS);
+      if (grantor) {
+        // 1. 拒绝 / 警示 / 推托 / 玩笑吐槽语境守卫（命中任意一项即一票否决）
+        const royalRefused = /(?:不可|休想|驳回|不准|容后再议|另择佳婿|绝无可能|朕不同意|本宫不同意|哀家不同意|不会为你|朕不会|不会为谁|本宫做不了主|臣妾做不了主|只出一次|岂能|岂可|休提|别再挂在嘴上|当朕是月老|拿圣旨做媒|莫要再提|免谈|不曾应允|休得胡言|酒后胡言)/.test(repS);
 
-      // 2. 皇帝必须明确发出当下「亲口准旨赐婚」的肯定动作短语，且命中前 10 字内严禁被否定词修饰
-      const DECREE_RE = /(?:朕便准了|朕准了|朕准奏|亲拟旨意赐婚|着礼部拟旨|即刻下旨赐婚|朕下旨将.{0,12}赐婚|指婚下嫁|颁旨赐婚|特将.{0,12}赐婚|特许.{0,10}下嫁|将.{0,10}许配与你|将.{0,10}许配给你|允你娶|朕便将.{0,10}赐予你)/;
-      const decreeMatch = DECREE_RE.exec(repS);
-      let emperorDecreeExplicit = false;
-      if (decreeMatch) {
-        const prefix = repS.slice(Math.max(0, decreeMatch.index - 10), decreeMatch.index);
-        if (!/(?:不|没|别|休|莫|岂|非|难)/.test(prefix)) {
-          emperorDecreeExplicit = true;
+        // 2. 必须明确发出当下「亲口准旨/降懿旨/主婚成全」的肯定动作短语，且命中前 10 字内严禁被否定词修饰
+        const DECREE_RE = /(?:朕便准了|朕准了|朕准奏|本宫便准了|本宫准了|本宫做主|本宫这就下懿旨|降下懿旨|下懿旨赐婚|颁下懿旨|哀家便准了|哀家准了|亲拟旨意赐婚|着礼部拟旨|叫礼部.{0,10}婚书|命礼部.{0,10}婚书|即刻下旨赐婚|朕下旨将.{0,12}赐婚|指婚下嫁|颁旨赐婚|特将.{0,12}赐婚|特许.{0,10}下嫁|将.{0,12}许配与你|将.{0,12}许配给你|允你娶|朕便将.{0,10}赐予你|本宫将.{0,10}赐予你|便成全.{0,10}(?:婚事|良缘|你们)|这门亲事.{0,6}(?:本宫|朕|哀家)应下了|一并嫁进你王府|一并许配给|一并赐婚)/;
+        const decreeMatch = DECREE_RE.exec(repS);
+        let royalDecreeExplicit = false;
+        if (decreeMatch) {
+          const prefix = repS.slice(Math.max(0, decreeMatch.index - 10), decreeMatch.index);
+          if (!/(?:不|没|别|休|莫|岂|非|难)/.test(prefix)) {
+            royalDecreeExplicit = true;
+          }
         }
-      }
 
-      // 3. 严禁把相公一句玩笑试探（「怕不是…哈哈」）当成皇帝已准旨；必须皇帝亲口颁旨且无否定
-      if (emperorPresent && !emperorRefused && emperorDecreeExplicit) {
-        const ALL_PRINCESSES = [
-          { id: 'princess_jianing', label: '嘉宁公主', name: '萧清欢', re: /嘉宁|清欢/ },
-          { id: 'princess_zhaoyang', label: '昭阳长公主', name: '萧明月', re: /昭阳|长公主|明月/ },
-          { id: 'princess_yongning', label: '永宁公主', name: '萧念瑶', re: /永宁|念瑶|小公主/ },
-          { id: 'princess_anle', label: '安乐公主', name: '萧晚棠', re: /安乐|晚棠/ },
-        ];
-        const wantAll = /(?:所有公主|全部公主|四位公主|众公主|几位公主|都嫁|全纳|全都赐)/.test(sayS)
-          && /(?:一并|全都|统统|皆许|都赐)/.test(repS);
-        // 严格只落户对话中明确点名的公主；绝不盲抓首位自由公主凑数！
-        const targets = wantAll
-          ? ALL_PRINCESSES
-          : ALL_PRINCESSES.filter((p) => p.re.test(sayS) || p.re.test(repS));
+        if (!royalRefused && royalDecreeExplicit) {
+          const ALL_PRINCESSES = [
+            { id: 'princess_jianing', label: '嘉宁公主', name: '萧清欢', re: /嘉宁|清欢/ },
+            { id: 'princess_zhaoyang', label: '昭阳长公主', name: '萧明月', re: /昭阳|长公主|明月/ },
+            { id: 'princess_yongning', label: '永宁公主', name: '萧念瑶', re: /永宁|念瑶|小公主/ },
+            { id: 'princess_anle', label: '安乐公主', name: '萧晚棠', re: /安乐|晚棠/ },
+          ];
+          const wantAll = /(?:所有公主|全部公主|四位公主|众公主|几位公主|两位公主|都嫁|全纳|全都赐|一并娶)/.test(sayS)
+            && /(?:一并|全都|统统|皆许|都赐|两位|都嫁|全交给你)/.test(repS);
+          // 严格只落户对话中明确点名的公主（或双方均明确指向剩余全部公主）；绝不盲抓首位！
+          const targets = wantAll
+            ? ALL_PRINCESSES
+            : ALL_PRINCESSES.filter((p) => p.re.test(sayS) || p.re.test(repS));
 
-        if (targets.length > 0) {
-          const grantRes = grantImperialPrincessMarriage(wP, targets.map((t) => t.id));
-          if (grantRes.ok && grantRes.married.length > 0) {
-            for (const m of grantRes.married) {
-              addMemory(wP, {
-                text: `第${wP.clock?.day || 1}日，天子萧景隆颁下御笔赐婚圣旨，将${m.label}${m.name}指婚下嫁相公王甯为正室平妻，赐皇家妆奁白银两千两，举国同庆。`,
-                about: ['husband', 'emperor', m.id],
-                visible: 'public',
-                kind: 'major',
-                day: Number(wP.clock?.day) || 1,
-              });
+          if (targets.length > 0) {
+            const grantRes = grantImperialPrincessMarriage(wP, targets.map((t) => t.id), { grantor });
+            if (grantRes.ok && grantRes.married.length > 0) {
+              for (const m of grantRes.married) {
+                addMemory(wP, {
+                  text: `第${wP.clock?.day || 1}日，${grantRes.grantorDesc}，将${m.label}${m.name}指婚下嫁相公王甯为正室平妻，赐皇家妆奁白银两千两，举国同庆。`,
+                  about: ['husband', grantRes.grantorActorId, m.id],
+                  visible: 'public',
+                  kind: 'major',
+                  day: Number(wP.clock?.day) || 1,
+                });
+              }
+              syncAutoChronicle(wP);
+              saveState(dataDir, wP);
+              const namesStr = grantRes.married.map((m) => `${m.label}·${m.name}`).join('、');
+              reply += `\n【${grantRes.shortLabel}落地】${namesStr} ${grantRes.shortLabel}已入随身行囊！皇家妆奁白银 ${grantRes.silverAdded} 两入库，正式立籍王府后宫！`;
             }
-            syncAutoChronicle(wP);
-            saveState(dataDir, wP);
-            const namesStr = grantRes.married.map((m) => `${m.label}·${m.name}`).join('、');
-            reply += `\n【赐婚圣旨落地】${namesStr} 赐婚圣旨已入随身行囊！皇家妆奁白银 ${grantRes.silverAdded} 两入库，正式立籍王府后宫！`;
           }
         }
       }

@@ -1745,7 +1745,7 @@ export async function handleAdminRoutes(req, res, ctx) {
         let removedItems = 0;
         if (Array.isArray(world.items) && name) {
           const iBefore = world.items.length;
-          world.items = world.items.filter((it) => !(it && String(it.name || '').includes(name) && /婚书|赐婚|下嫁驸马圣旨/.test(String(it.name || ''))));
+          world.items = world.items.filter((it) => !(it && String(it.name || '').includes(name) && /婚书|赐婚|下嫁驸马圣旨|懿旨/.test(String(it.name || ''))));
           removedItems = iBefore - world.items.length;
         }
 
