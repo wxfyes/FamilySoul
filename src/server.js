@@ -2237,7 +2237,7 @@ const server = http.createServer(async (req, res) => {
         } catch { /* 忽略 */ }
 
         // 叫门：要去的是别人的内院，先在门口递帖，允了才进
-        // 相公自家名下宅院（临江王府 / 京师提督王府 / 个人私宅）无条件自由进出，严禁误拦
+        // 相公自家名下宅院与岳家府邸（临江王府 / 京师提督王府 / 岳父府邸）无条件放行，门房恭敬迎入绝不拦门！
         let knockLine = '';
         {
           const dest = world.places?.[target];
@@ -2246,6 +2246,7 @@ const server = http.createServer(async (req, res) => {
             /^(husband_room|wang_mansion|capital_mansion)/.test(String(destId))
             || String(dest?.owner || '') === 'husband'
             || /提督王府/.test(String(dest?.name || ''))
+            || Boolean(dest?.isInLawEstate)
           );
           const home = (!isOwnMansion && dest) ? residenceOf(world, destId) : null;
           const homeId = home?.id || (Object.entries(world.places || {}).find(([, pl]) => pl === home)?.[0]) || null;
@@ -2327,6 +2328,24 @@ const server = http.createServer(async (req, res) => {
             }
           }
         } catch { /* 忽略 */ }
+        // 登门拜见岳家联动：相公亲抵岳父府邸与岳父相见，自动销掉“未登门敬茶”待办并提升岳父信任 +10，彻底归心！
+        try {
+          if (actorId === 'husband' && me2?.location) {
+            let inLawDirty = false;
+            for (const a of Object.values(after.actors || {})) {
+              if (!a || a.dead || !a.inLawOf) continue;
+              if (isSameLocation(a.location, me2.location) && a.visitedBySonInLaw === false) {
+                a.visitedBySonInLaw = true;
+                a.relations = a.relations || {};
+                a.relations.husband = a.relations.husband || { trust: 75, desire: 0, fear: 0, grievance: 0 };
+                a.relations.husband.trust = Math.min(100, (Number(a.relations.husband.trust) || 75) + 10);
+                inLawDirty = true;
+              }
+            }
+            if (inLawDirty) saveState(DATA_DIR, after);
+          }
+        } catch { /* 忽略 */ }
+
         const placeName2 = after.places?.[me2?.location]?.name || me2?.location || '';
         const isHere = (loc) => isSameLocation(me2?.location, loc);
         // 转场提示只列出在场人员真实姓名，严禁拼接异地或过期的 activity 文本，杜绝误导大模型判断

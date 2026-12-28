@@ -578,6 +578,8 @@ export function executeMarriageAlliance(world, {
   }
 
   console.log(`[MarriageEngine] 礼法成亲推演完毕：${girlName} 礼聘为王府【${formalRank}】，婚书入囊，厢房【${chosenChamber}】`);
+  // 10. 自动打通娘家血缘与岳家府邸（杜绝“娶完千金却不认识老丈人”）
+  try { syncInLawsGraph(world); } catch (e) { console.warn('[InLaws] 自动绑定岳家异常:', e.message); }
   const prettyCert = String(certName || '').startsWith('《') ? certName : `《${certName}》`;
   return {
     ok: true,
@@ -586,6 +588,284 @@ export function executeMarriageAlliance(world, {
     certName,
     line: `（两府官押齐备，吉日良辰，${girlName}已明媒正娶迎入王府为${formalRank}，${prettyCert}已稳妥存入您的随身行囊！）`,
   };
+}
+
+/**
+ * 岳家亲族与娘家府邸单一权威构建引擎（幂等可重入）
+ *
+ * 规则：
+ *   1. 为已入府的各位名门妻妾绑定真实父母（father / mother）与「岳婿」双向羁绊，归入王党姻亲自己人；
+ *   2. 净化 AI 临时生成的重影假爹（如苏清璃同时存在两个亲爹 npc_92 / npc_93 时，保留唯一正牌京城岳父并立「京城·苏翰林府」）；
+ *   3. 未来新娶名门千金/世家女时，若尚无父母则按其家世在所在城自动立府、生成岳父岳母，彻底杜绝“石头缝里蹦出来的千金”。
+ */
+export function syncInLawsGraph(world) {
+  if (!world || !world.actors) return { ok: false, inLaws: [], removedDuplicates: 0 };
+  world.places = world.places || {};
+  world.bonds = world.bonds || {};
+  world.bonds.husband = world.bonds.husband || {};
+
+  const linked = [];
+  let removedDuplicates = 0;
+
+  const ensureEstate = (placeId, { name, city = '临江府', owner = '' }) => {
+    if (!world.places[placeId]) {
+      world.places[placeId] = {
+        id: placeId,
+        name,
+        city,
+        use: 'residence',
+        access: 'private_family',
+        residence: true,
+        owner,
+        isInLawEstate: true,
+        exits: [city === '京城' ? 'capital_street' : 'street'],
+      };
+    } else {
+      if (name && (!world.places[placeId].name || /estate|place_/.test(String(world.places[placeId].name)))) {
+        world.places[placeId].name = name;
+      }
+      if (!world.places[placeId].city) world.places[placeId].city = city;
+      world.places[placeId].isInLawEstate = true;
+      if (owner && !world.places[placeId].owner) world.places[placeId].owner = owner;
+    }
+    return placeId;
+  };
+
+  const bindParent = (wife, parent, kind, { estateId, estateName, city, roleOverride, minTrust = 78, visitedDefault = true }) => {
+    if (!wife || !parent || parent.dead) return;
+    if (kind === 'father') wife.father = parent.id;
+    else wife.mother = parent.id;
+
+    parent.inLawOf = wife.id;
+    parent.inLawWifeName = wife.name;
+    parent.inLawKind = kind; // 'father' | 'mother'
+    parent.inLawLabel = `${wife.name}之${kind === 'father' ? '父（岳父）' : '母（岳母）'}`;
+    if (parent.visitedBySonInLaw === undefined) {
+      parent.visitedBySonInLaw = visitedDefault;
+    }
+    if (roleOverride) parent.role = roleOverride;
+    if (city && !parent.city) parent.city = city;
+
+    if (estateId) {
+      ensureEstate(estateId, { name: estateName, city: city || parent.city || '临江府', owner: kind === 'father' ? parent.id : (wife.father || parent.id) });
+      parent.home = estateId;
+      parent.quarters = estateId;
+      if (!parent.location || !world.places[parent.location] || /^(street|place_101|济南_)/.test(String(parent.location))) {
+        parent.location = estateId;
+      }
+    }
+
+    // 双向岳婿羁绊 & 信任对齐（亲家自己人）
+    world.bonds[parent.id] = world.bonds[parent.id] || {};
+    const bondType = kind === 'father' ? '岳婿' : '岳母';
+    const prevScore = Number(world.bonds.husband[parent.id]?.score) || 0;
+    const score = Math.max(prevScore, minTrust);
+    world.bonds.husband[parent.id] = { type: bondType, score };
+    world.bonds[parent.id].husband = { type: bondType, score };
+
+    parent.relations = parent.relations || {};
+    parent.relations.husband = parent.relations.husband || { trust: minTrust, desire: 0, fear: 0, grievance: 0 };
+    parent.relations.husband.trust = Math.max(Number(parent.relations.husband.trust) || 0, minTrust);
+    // 站队归属：岳家默认倾向王党亲家阵营
+    if (!parent.faction || parent.faction === 'neutral') {
+      parent.faction = 'wang';
+    }
+
+    linked.push({
+      wifeId: wife.id,
+      wifeName: wife.name,
+      parentId: parent.id,
+      parentName: parent.name,
+      kind,
+      estateId: estateId || parent.home || '',
+      estateName: world.places?.[estateId || parent.home]?.name || '',
+      trust: parent.relations.husband.trust,
+    });
+  };
+
+  // 1. 杨采儿 → 户部右侍郎·杨慎之（最铁政治岳父）
+  const caier = world.actors.yangzhenhua;
+  const yangFather = world.actors.yangshenzhi;
+  if (caier && yangFather && !yangFather.dead) {
+    bindParent(caier, yangFather, 'father', {
+      estateId: 'yang_mansion',
+      estateName: world.places?.yang_mansion?.name || '临江·杨府',
+      city: yangFather.city || '临江府',
+      minTrust: 95,
+      visitedDefault: true,
+    });
+  }
+
+  // 2. 四位皇室公主 → 生母慈宁宫皇太后周氏
+  const dowager = world.actors.empress_dowager;
+  if (dowager && !dowager.dead) {
+    for (const pid of ['princess_jianing', 'princess_anle', 'princess_zhaoyang', 'princess_yongning']) {
+      const pr = world.actors[pid];
+      if (!pr || pr.dead) continue;
+      pr.mother = 'empress_dowager';
+    }
+  }
+
+  // 3. 京城翰林千金·苏清璃（admirer_suwanqing）：净化重影双爹，立「京城·苏翰林府」与正牌岳父苏怀安 + 岳母苏林氏
+  const suQingli = world.actors.admirer_suwanqing;
+  if (suQingli && !suQingli.dead && (suQingli.household || suQingli.spouse === 'husband')) {
+    // 清理被 AI 临时造出且跑去济南的重影假爹（凡非首选正牌的「苏清璃之父」全部合并清除）
+    const suDadCandidates = Object.values(world.actors).filter(
+      (a) => a && !a.dead && a.id !== 'husband'
+        && (/苏清璃之父/.test(String(a.role || '')) || a.id === 'npc_92' || a.id === 'npc_93' || a.id === 'inlaw_su_father'),
+    );
+    let suFather = world.actors.inlaw_su_father
+      || world.actors.npc_93
+      || suDadCandidates.find((a) => a.name === '苏怀安')
+      || suDadCandidates[0]
+      || null;
+
+    for (const dup of suDadCandidates) {
+      if (suFather && dup.id !== suFather.id) {
+        delete world.actors[dup.id];
+        removedDuplicates += 1;
+      }
+    }
+
+    ensureEstate('capital_su_mansion', { name: '京城·苏翰林府', city: '京城', owner: suFather?.id || 'inlaw_su_father' });
+    if (!suFather) {
+      suFather = {
+        id: 'inlaw_su_father',
+        name: '苏怀安',
+        gender: 'male',
+        age: 51,
+        role: '翰林院学士',
+        city: '京城',
+        home: 'capital_su_mansion',
+        location: 'capital_su_mansion',
+        marital: 'married',
+        desc: '京城清流翰林院学士，苏清璃亲父，重礼法亦极疼爱女儿，女婿登门敬茶后必成京师清流铁杆助力。',
+        schedule: [],
+      };
+      world.actors.inlaw_su_father = suFather;
+    } else {
+      suFather.name = '苏怀安';
+      suFather.gender = 'male';
+      suFather.age = Number(suFather.age) || 51;
+      suFather.city = '京城';
+      suFather.home = 'capital_su_mansion';
+      suFather.location = 'capital_su_mansion';
+      suFather.marital = 'married';
+    }
+
+    bindParent(suQingli, suFather, 'father', {
+      estateId: 'capital_su_mansion',
+      estateName: '京城·苏翰林府',
+      city: '京城',
+      roleOverride: '翰林院学士',
+      minTrust: 72, // 清流老学究初见微矜持，女婿亲自登门敬茶即升 85+ 彻底归心
+      visitedDefault: false,
+    });
+
+    let suMother = world.actors.inlaw_su_mother;
+    if (!suMother) {
+      suMother = {
+        id: 'inlaw_su_mother',
+        name: '苏林氏',
+        gender: 'female',
+        age: 48,
+        role: '翰林夫人',
+        city: '京城',
+        home: 'capital_su_mansion',
+        location: 'capital_su_mansion',
+        spouse: suFather.id,
+        marital: 'married',
+        desc: '苏清璃之母，温婉贤淑，见女婿是一品太子太保满心欢喜，常在老爷耳边替女婿说好话。',
+        schedule: [],
+      };
+      world.actors.inlaw_su_mother = suMother;
+      suFather.spouse = suMother.id;
+    }
+    bindParent(suQingli, suMother, 'mother', {
+      estateId: 'capital_su_mansion',
+      estateName: '京城·苏翰林府',
+      city: '京城',
+      roleOverride: '翰林夫人',
+      minTrust: 82,
+      visitedDefault: true,
+    });
+  }
+
+  // 4. 所有同前缀世家小姐（如 临江_gentry_1_小姐 崔婉宁、江陵_gentry_2_小姐 陆若兰）自动绑定亲生老爷与夫人
+  const wives = Object.values(world.actors).filter(
+    (a) => a && !a.dead && a.gender === 'female' && (a.household || a.spouse === 'husband'),
+  );
+  for (const wv of wives) {
+    const mGentry = /^(.+_gentry_\d+)_小姐$/.exec(String(wv.id || ''));
+    if (mGentry) {
+      const prefix = mGentry[1];
+      const dad = world.actors[`${prefix}_老爷`];
+      const mom = world.actors[`${prefix}_夫人`];
+      const surname = String(wv.name || '').slice(0, 1) || '名门';
+      const cityRaw = String(prefix.split('_')[0] || '临江');
+      const cityFull = /府$|州$|县$|京城/.test(cityRaw) ? cityRaw : `${cityRaw}府`;
+      const estateId = dad?.home && world.places?.[dad.home] ? dad.home : `${cityRaw}_estate_${prefix.split('_').pop()}`;
+      const estateName = `${cityRaw}·${surname}府`;
+      if (dad && !dad.dead) {
+        bindParent(wv, dad, 'father', {
+          estateId,
+          estateName,
+          city: cityFull,
+          roleOverride: `${cityRaw}名门老爷`,
+          minTrust: 82,
+          visitedDefault: true,
+        });
+      }
+      if (mom && !mom.dead) {
+        bindParent(wv, mom, 'mother', {
+          estateId,
+          estateName,
+          city: cityFull,
+          roleOverride: `${cityRaw}名门夫人`,
+          minTrust: 84,
+          visitedDefault: true,
+        });
+      }
+      continue;
+    }
+
+    // 5. 通用兜底：未来新娶的世家千金/官宦小姐/才女，若无 father 且并非丫鬟/孤女/皇室/沈婉儿/林芸娘，自动立岳府配岳父
+    const skipAuto = ['waner', 'yunnia', 'xiaocui', 'zhanjing', 'npc_5', 'yangzhenhua', 'admirer_suwanqing'].includes(wv.id)
+      || String(wv.id || '').startsWith('princess_')
+      || /丫鬟|通房|寡妇|花魁|歌姬/.test(String(wv.role || wv.desc || ''));
+    if (!skipAuto && !wv.father && /千金|小姐|名门|才女|世家|知府|侍郎|尚书|翰林/.test(String(`${wv.role || ''} ${wv.desc || ''} ${wv.title || ''}`))) {
+      const sur = String(wv.name || '').slice(0, 1);
+      const city = world.places?.[wv.location]?.city || wv.city || '京城';
+      const cityShort = city.replace(/府$|州$|县$/, '');
+      const estateId = `inlaw_estate_${wv.id}`;
+      const dadId = `inlaw_father_${wv.id}`;
+      const estateName = `${cityShort}·${sur}府`;
+      ensureEstate(estateId, { name: estateName, city, owner: dadId });
+      if (!world.actors[dadId]) {
+        world.actors[dadId] = {
+          id: dadId,
+          name: `${sur}敬修`,
+          gender: 'male',
+          age: 50,
+          role: `${cityShort}名门老爷`,
+          city,
+          home: estateId,
+          location: estateId,
+          marital: 'married',
+          schedule: [],
+        };
+      }
+      bindParent(wv, world.actors[dadId], 'father', {
+        estateId,
+        estateName,
+        city,
+        minTrust: 78,
+        visitedDefault: false,
+      });
+    }
+  }
+
+  return { ok: true, inLaws: linked, removedDuplicates };
 }
 
 /**

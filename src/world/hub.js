@@ -135,6 +135,7 @@ export function buildWorldHub(world, actorId = 'husband') {
 
   const capCityIds = [
     'capital_teahouse', 'capital_teahouse_west', 'capital_xiangyun_pavilion',
+    'capital_su_mansion',
     'capital_prison', 'capital_street', 'capital_restaurant', 'capital_bank',
     'capital_tianqiao', 'capital_garrison',
   ];
@@ -163,11 +164,18 @@ export function buildWorldHub(world, actorId = 'husband') {
   const ljMarketIds = [
     'place_44', 'tea_house', 'linjiang_pavilion', 'linjiang_rouge', 'linjiang_embroidery',
     'linjiang_academy', 'wan_hua_lou', 'goods_shop__backdoor', 'goods_shop', 'jiusi',
-    'yang_mansion', 'yamen', 'dock', 'street',
+    'yang_mansion', '临江_estate_1', 'yamen', 'dock', 'street',
   ];
   const ljMarketRooms = ljMarketIds.map((id) => packRoom(id, '临江·')).filter(Boolean);
 
   const otherCityRooms = [];
+  // 先收录外地岳家府邸（如 江陵·陆府），方便随时登门走亲戚
+  for (const [plId, pl] of Object.entries(placesObj)) {
+    if (!pl || !pl.isInLawEstate) continue;
+    if (pl.city === '京城' || pl.city === '临江府' || plId === 'yang_mansion' || plId === '临江_estate_1' || plId === 'capital_su_mansion') continue;
+    const rm = packRoom(plId);
+    if (rm) otherCityRooms.push(rm);
+  }
   for (const cn of Object.keys(world.cities || {})) {
     if (cn === '临江府' || cn === '临江' || cn === '京城' || cn === '京师') continue;
     const base = cn.replace(/府$|州$|县$/, '');
@@ -287,6 +295,25 @@ export function buildWorldHub(world, actorId = 'husband') {
     });
   }
 
+  // 2c-2. 岳家回门拜见线索（刚娶进门尚未登门敬茶的岳父）
+  const unvisitedFathers = living.filter(
+    (a) => a.inLawOf && a.inLawKind === 'father' && a.visitedBySonInLaw === false && a.location && placesObj[a.location],
+  );
+  for (const dad of unvisitedFathers.slice(0, 2)) {
+    leads.push({
+      id: `inlaw_${dad.id}`,
+      category: 'family',
+      badge: '🏮 回门拜见岳家',
+      title: `岳父 ${dad.name}（${dad.inLawWifeName || ''}之父 · ${dad.role || '老爷'}）候女婿敬茶`,
+      desc: `刚迎娶其爱女入府，正于「${placesObj[dad.location]?.name || '岳府'}」盼一品太保女婿正式登门递帖敬茶。`,
+      placeId: dad.location,
+      placeName: placesObj[dad.location]?.name || '',
+      actorId: dad.id,
+      actionType: 'go',
+      actionLabel: '登门拜见',
+    });
+  }
+
   // 2d. 朝堂、天牢、匪患急务
   const jailedCount = living.filter((a) => a.jailed).length;
   if (jailedCount > 0) {
@@ -384,12 +411,25 @@ export function buildWorldHub(world, actorId = 'husband') {
 
   const officialsList = living
     .filter((a) => a.id !== actorId && !a.household && !a.royal && (
-      /^(general_|official_|county_|staff_bj_)/.test(a.id)
+      a.inLawOf
+      || /^(general_|official_|county_|staff_bj_)/.test(a.id)
       || ['yangshenzhi', 'cuiyuanli', 'hanchong', 'peijingzhi', 'xuzhengdao', 'gaochengen', 'luchengye', 'zhenghuaian', 'npc_accountant_zhou'].includes(a.id)
-      || /尚书|侍郎|知府|知县|巡抚|提督|总兵|参将|副将|统领|首辅|御史|掌柜/.test(String(a.role || ''))
+      || /尚书|侍郎|知府|知县|巡抚|提督|总兵|参将|副将|统领|首辅|御史|掌柜|翰林/.test(String(a.role || ''))
     ))
-    .slice(0, 30)
-    .map(actorBrief);
+    .sort((x, y) => {
+      const sc = (z) => (z.inLawOf ? (z.inLawKind === 'father' ? 200 : 180) : 0)
+        + (z.id === 'yangshenzhi' ? 50 : 0)
+        + (Number(z.relations?.husband?.trust) || 0);
+      return sc(y) - sc(x);
+    })
+    .slice(0, 35)
+    .map((a) => {
+      const b = actorBrief(a);
+      if (a.inLawOf && a.inLawLabel) {
+        b.role = `【${a.inLawKind === 'father' ? '岳父' : '岳母'}·${a.inLawWifeName || ''}】${b.role || ''}`;
+      }
+      return b;
+    });
 
   // ── 4. 随场景动态生成的快捷动作胶囊 SceneActions ───────────────
   const sceneActions = [];

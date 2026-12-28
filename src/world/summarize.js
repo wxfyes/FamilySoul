@@ -349,6 +349,23 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
           lines.push(`【大乾皇室谱系（铁定事实，严禁乱辈分或编造不存在的公主）】${parts.join('；')}。`);
         }
       }
+      // 岳家亲族上下文注入：让岳父岳母清晰认出眼前正是自家爱女的夫君、一品太保女婿，杜绝装傻不认识！
+      const inLawsHere = presentActors.filter(
+        (a) => a && (a.inLawOf || world.bonds?.husband?.[a.id]?.type === '岳婿' || world.bonds?.husband?.[a.id]?.type === '岳母'),
+      );
+      if (inLawsHere.length > 0) {
+        const ilLines = inLawsHere.map((a) => {
+          const wife = a.inLawOf ? world.actors?.[a.inLawOf] : null;
+          const wName = wife?.name || a.inLawWifeName || '爱女';
+          const kin = a.inLawKind === 'mother' ? '岳母' : '岳父';
+          const visitNote = a.visitedBySonInLaw === false
+            ? '（此前女婿刚收其女、今次亲自登门敬茶递帖，长辈先略端架子后倍感体面欣慰，从此一心向着女婿）'
+            : '（亲家自己人，与女婿一荣俱荣，处处向着王甯撑腰）';
+          return `${a.name}（${a.role || ''}，乃${wName}之亲${kin === '岳父' ? '父' : '母'}，即相公之${kin}${visitNote}）`;
+        });
+        lines.push(`【岳家亲眷（铁定姻亲关系，绝不可装作不认识女婿）】${ilLines.join('；')}。`);
+      }
+
       // 密信赴约上下文注入：若在场佳人刚给相公发过密信邀约来此处相会，直接把信中事由注入，杜绝进门失忆装傻或旁人抢答胡编
       const nowMs = Date.now();
       const invitersHere = presentActors.filter((a) => {

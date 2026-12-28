@@ -20,7 +20,7 @@ import { openCorrespondence } from '../world/correspondence.js';
 import { detectDrift, collectDrifters, buildDriftPrompt, applyPlacements } from '../world/society.js';
 import { readRecentEvents, shichenOf, saveState, worldDate, loadState } from '../world/state.js';
 import { buildStateSummary } from '../world/summarize.js';
-import { maybeOfferAlliance, grantImperialPrincessMarriage } from '../world/marriage.js';
+import { maybeOfferAlliance, grantImperialPrincessMarriage, syncInLawsGraph } from '../world/marriage.js';
 import { syncAutoChronicle } from '../world/auto-chronicle.js';
 import { advanceWorldTick } from '../world/tick.js';
 import { isPlaceNameOk } from '../world/ledger-rules.js';
@@ -1681,6 +1681,18 @@ export async function handleAdminRoutes(req, res, ctx) {
         });
         saveState(DATA_DIR, world);
         return sendJson(res, 200, { ok: true, result: divRes });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: err.message });
+      }
+    }
+
+    // 9.39 岳家亲族图谱一键同步对齐 POST /api/admin/inlaws/sync
+    if (req.method === 'POST' && pathname === '/api/admin/inlaws/sync') {
+      try {
+        const world = peek(DATA_DIR);
+        const resSync = syncInLawsGraph(world);
+        saveState(DATA_DIR, world);
+        return sendJson(res, 200, resSync);
       } catch (err) {
         return sendJson(res, 500, { ok: false, error: err.message });
       }
