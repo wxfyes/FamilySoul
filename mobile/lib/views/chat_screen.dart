@@ -16,7 +16,7 @@ import 'digest_sheet.dart';
 import '../widgets/message_bubble.dart';
 import 'settings_screen.dart';
 import 'my_world_screen.dart';
-import 'out_and_about_sheet.dart';
+import 'world_hub_sheet.dart';
 import 'roster_screen.dart';
 import 'army_sheet.dart';
 import 'justice_sheet.dart';
@@ -60,6 +60,8 @@ class _ChatScreenState extends State<ChatScreen> {
   List<Map<String, dynamic>> _hereActors = const [];
   String _homeName = '';
   Map? _pendingAction;
+  Map<String, dynamic>? _hubHud;
+  List<Map<String, dynamic>> _sceneActions = const [];
 
   // 豆包风格语音按住说话状态
   bool _isVoiceMode = false; // 是否处于底部按住说话大按钮模式
@@ -70,7 +72,9 @@ class _ChatScreenState extends State<ChatScreen> {
   DateTime? _voiceStartTime;
 
   // 快捷胶囊拖拽排序与本地持久化
-  static const List<String> _defaultCapsuleKeys = ['out', 'inventory', 'beauties', 'today', 'army', 'justice', 'world', 'roster'];
+  static const List<String> _defaultCapsuleKeys = [
+    'out', 'leads', 'people', 'inventory', 'beauties', 'army', 'justice', 'today', 'world', 'roster',
+  ];
   List<String> _capsuleOrder = List.from(_defaultCapsuleKeys);
 
   // 正在同屏提笔回信的信函/差事
@@ -727,9 +731,37 @@ class _ChatScreenState extends State<ChatScreen> {
       provider0?.updatePresence(place, here);
 
       final pend = (d['pendingAction'] is Map) ? d['pendingAction'] as Map : null;
+      // 同步拉取国风中枢 HUD 与动态场景动作胶囊
+      Map<String, dynamic>? hubHud;
+      List<Map<String, dynamic>> sceneActs = _sceneActions;
+      try {
+        final hub = await api0?.fetchWorldHub();
+        if (hub != null && hub['ok'] == true) {
+          if (hub['hud'] is Map) {
+            hubHud = Map<String, dynamic>.from(hub['hud'] as Map);
+          }
+          if (hub['sceneActions'] is List) {
+            sceneActs = (hub['sceneActions'] as List)
+                .whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList();
+          }
+        }
+      } catch (_) {}
+
+      if (!mounted) return;
+      final actsSig = sceneActs.map((e) => '${e['label']}:${e['type']}').join('|');
+      final prevActsSig = _sceneActions.map((e) => '${e['label']}:${e['type']}').join('|');
+      final prevInv = _hubHud?['inviteCount'];
+      final nextInv = hubHud?['inviteCount'];
+      final prevSilver = _hubHud?['silver'];
+      final nextSilver = hubHud?['silver'];
       if (place != _placeName || day != _worldDay || hour != _worldHour
           || here.join(',') != _hereNames.join(',')
-          || '${pend?['id']}' != '${_pendingAction?['id']}') {
+          || '${pend?['id']}' != '${_pendingAction?['id']}'
+          || actsSig != prevActsSig
+          || prevInv != nextInv
+          || prevSilver != nextSilver) {
         setState(() {
           _placeName = place;
           _worldDay = day;
@@ -739,9 +771,101 @@ class _ChatScreenState extends State<ChatScreen> {
           _hereActors = hereActors;
           _homeName = homeName2;
           _pendingAction = pend;
+          if (hubHud != null) _hubHud = hubHud;
+          _sceneActions = sceneActs;
         });
       }
     } catch (_) {}
+  }
+
+  /// 统一呼出新版国风沙盒交互中枢（0=舆图行止, 1=眼下风声, 2=一键寻人）
+  void _openWorldHub(ChatProvider provider, {int initialTab = 0}) {
+    HapticFeedback.lightImpact();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => WorldHubSheet(
+        api: provider.api,
+        initialTab: initialTab,
+        onChanged: () => _refreshPlace(),
+        onToast: (msg) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(msg),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        },
+        onOpenJustice: () {
+          if (!mounted) return;
+          showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: Colors.transparent,
+            builder: (_) => JusticeSheet(
+              api: provider.api,
+              onChanged: () => _refreshPlace(),
+            ),
+          );
+        },
+        onOpenArmy: () {
+          if (!mounted) return;
+          showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: Colors.transparent,
+            builder: (_) => ArmySheet(
+              api: provider.api,
+              onChanged: () => _refreshPlace(),
+            ),
+          );
+        },
+      ),
+    ).then((_) => _refreshPlace());
+  }
+
+  /// 点击输入框上方动态场景动作胶囊
+  Future<void> _triggerSceneAction(ChatProvider provider, Map<String, dynamic> act) async {
+    HapticFeedback.lightImpact();
+    final type = (act['type'] ?? '').toString();
+    if (type == 'say') {
+      final text = (act['text'] ?? '').toString().trim();
+      if (text.isEmpty || provider.isSending) return;
+      await provider.sendMessage(text);
+      if (mounted) {
+        _refreshPlace();
+        _scrollToBottom(force: true);
+      }
+    } else if (type == 'go') {
+      final placeId = (act['placeId'] ?? '').toString();
+      final label = (act['label'] ?? placeId).toString();
+      if (placeId.isEmpty) return;
+      final messenger = ScaffoldMessenger.of(context);
+      final line = await provider.api.goTo(label, placeId: placeId);
+      if (!mounted) return;
+      _refreshPlace();
+      if (line != null && line.isNotEmpty) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(line), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 3)),
+        );
+      }
+    } else if (type == 'open_hub') {
+      final tab = (act['tab'] is int) ? act['tab'] as int : int.tryParse('${act['tab']}') ?? 1;
+      _openWorldHub(provider, initialTab: tab);
+    } else if (type == 'open_inventory') {
+      _showItemsSheet(context, provider);
+    }
+  }
+
+  String _formatSilverShort(dynamic raw) {
+    final num v = (raw is num) ? raw : (double.tryParse('$raw') ?? 0);
+    if (v >= 10000) {
+      return '${(v / 10000).toStringAsFixed(v >= 1000000 ? 0 : 1)}万两';
+    }
+    return '${v.round()}两';
   }
 
   @override
@@ -1374,18 +1498,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 children: [
             Column(
               children: [
-                // 📍 位置条：随时知道自己在哪（点一下＝出门）
+                // 📍 顶部国风 HUD 位置条（点地点进两级舆图，点密信徽章直达眼下风声）
                 InkWell(
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                  isDismissible: false,
-                      builder: (_) => OutAndAboutSheet(api: provider.api, onChanged: _refreshPlace),
-                    ).then((_) => _refreshPlace());
-                  },
+                  onTap: () => _openWorldHub(provider, initialTab: 0),
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
@@ -1427,6 +1542,45 @@ class _ChatScreenState extends State<ChatScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if ((_hubHud?['inviteCount'] is int ? _hubHud!['inviteCount'] as int : 0) > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: InkWell(
+                              onTap: () => _openWorldHub(provider, initialTab: 1),
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEC4899).withValues(alpha: isDark ? 0.25 : 0.14),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: const Color(0xFFEC4899).withValues(alpha: 0.6),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Text(
+                                  '💌 ${_hubHud!['inviteCount']}',
+                                  style: TextStyle(
+                                    color: isDark ? const Color(0xFFF9A8D4) : const Color(0xFFBE185D),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (_hubHud?['silver'] != null)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: Text(
+                              '💰${_formatSilverShort(_hubHud!['silver'])}',
+                              style: TextStyle(
+                                color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
                         if (_homeName.isNotEmpty && _placeName != _homeName)
                           Padding(
                             padding: const EdgeInsets.only(right: 6),
@@ -1827,6 +1981,57 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           const SizedBox(height: 6),
 
+          // 1.5 动态场景快捷动作胶囊条（随身处乾清宫 / 暖阁 / 空房自动切换，顺手一点即交互）
+          if (_sceneActions.isNotEmpty && _replyingCorrespondence == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: SizedBox(
+                height: 30,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _sceneActions.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  itemBuilder: (ctx, i) {
+                    final act = _sceneActions[i];
+                    final isSay = act['type'] == 'say';
+                    return InkWell(
+                      onTap: () => _triggerSceneAction(provider, act),
+                      borderRadius: BorderRadius.circular(15),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: isSay
+                              ? (isDark
+                                  ? const Color(0xFF8B5CF6).withValues(alpha: 0.22)
+                                  : const Color(0xFFF5F3FF))
+                              : (isDark
+                                  ? Colors.white.withValues(alpha: 0.07)
+                                  : const Color(0xFFF1F5F9)),
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(
+                            color: isSay
+                                ? const Color(0xFF8B5CF6).withValues(alpha: 0.45)
+                                : borderColor,
+                            width: 0.9,
+                          ),
+                        ),
+                        child: Text(
+                          (act['label'] ?? '').toString(),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: isSay
+                                ? (isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9))
+                                : (isDark ? Colors.white70 : const Color(0xFF334155)),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+
           // 2. 同屏提笔回信指示条（若正在回复信函/差事）
           if (_replyingCorrespondence != null)
             Container(
@@ -2070,23 +2275,29 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildCapsuleWidget(String key, bool isDark, ChatProvider provider) {
+    final inviteCount = (_hubHud?['inviteCount'] is int) ? _hubHud!['inviteCount'] as int : 0;
     switch (key) {
       case 'out':
         return _buildTopQuickChip(
-          icon: Icons.explore_outlined,
-          label: '出门转场',
+          icon: Icons.map_outlined,
+          label: '🗺️ 舆图行止',
           hasArrow: true,
           isDark: isDark,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            showModalBottomSheet(
-              context: context,
-              isScrollControlled: true,
-              backgroundColor: Colors.transparent,
-              isDismissible: false,
-              builder: (_) => OutAndAboutSheet(api: provider.api, onChanged: _refreshPlace),
-            ).then((_) => _refreshPlace());
-          },
+          onTap: () => _openWorldHub(provider, initialTab: 0),
+        );
+      case 'leads':
+        return _buildTopQuickChip(
+          icon: Icons.auto_stories_outlined,
+          label: inviteCount > 0 ? '📜 风声 ($inviteCount)' : '📜 眼下风声',
+          isDark: isDark,
+          onTap: () => _openWorldHub(provider, initialTab: 1),
+        );
+      case 'people':
+        return _buildTopQuickChip(
+          icon: Icons.person_search_outlined,
+          label: '👤 一键寻人',
+          isDark: isDark,
+          onTap: () => _openWorldHub(provider, initialTab: 2),
         );
       case 'inventory':
         return _buildTopQuickChip(
@@ -2382,13 +2593,17 @@ class _ChatScreenState extends State<ChatScreen> {
               groupTitle('常用'),
               Wrap(spacing: 12, runSpacing: 10, children: [
                 tile(
-                  icon: Icons.explore_rounded, label: '转场出门', color: const Color(0xFF8B5CF6),
+                  icon: Icons.map_rounded, label: '舆图行止', color: const Color(0xFF8B5CF6),
                   onTap: () {
                     Navigator.pop(ctx);
-                    showModalBottomSheet(
-                      context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
-                      builder: (_) => OutAndAboutSheet(api: provider.api, onChanged: _refreshPlace),
-                    ).then((_) => _refreshPlace());
+                    _openWorldHub(provider, initialTab: 0);
+                  },
+                ),
+                tile(
+                  icon: Icons.auto_stories_rounded, label: '眼下风声', color: const Color(0xFFEC4899),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _openWorldHub(provider, initialTab: 1);
                   },
                 ),
                 tile(

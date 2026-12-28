@@ -340,12 +340,50 @@ class SurfCoreApiClient {
     return null;
   }
 
-  /// 我去某处：成功返回"（你到了「X」。此处：…）"这句提示，失败返回 null
-  Future<String?> goTo(String place) async {
+  /// 国风沙盒一站式交互中枢：顶部 HUD / 两级可视化地图 / 眼下风声 / 四大阵营寻人 / 场景快捷胶囊
+  Future<Map<String, dynamic>?> fetchWorldHub() async {
+    try {
+      final res = await _dio.get('/world/hub',
+          queryParameters: {'token': config.token.trim()});
+      if (res.statusCode == 200 && res.data is Map) {
+        return Map<String, dynamic>.from(res.data as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// App 端快捷推进动作（admirer_letter: 听一封红颜新密信 / pass_day: 静度一日）
+  Future<Map<String, dynamic>?> worldQuickAction(
+    String action, {
+    int days = 1,
+    bool preferRoyal = false,
+  }) async {
+    try {
+      final res = await _dio.post(
+        '/world/quick-action',
+        queryParameters: {'token': config.token.trim()},
+        data: {
+          'action': action,
+          'days': days,
+          if (preferRoyal) 'preferRoyal': true,
+        },
+      );
+      if (res.statusCode == 200 && res.data is Map) {
+        return Map<String, dynamic>.from(res.data as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 我去某处：优先按唯一 placeId 精准直达，成功返回到场提示，失败返回 null
+  Future<String?> goTo(String place, {String? placeId}) async {
     try {
       final res = await _dio.post('/world/go',
           queryParameters: {'token': config.token.trim()},
-          data: {'place': place});
+          data: {
+            'place': place,
+            if (placeId != null && placeId.isNotEmpty) 'placeId': placeId,
+          });
       if (res.statusCode == 200 && (res.data is Map) && res.data['ok'] == true) {
         final line = res.data['line'];
         return line is String && line.isNotEmpty ? line : '（你到了「${res.data['place'] ?? place}」。）';

@@ -14,11 +14,13 @@ import { EdgeTtsService } from './edge-tts.js';
 import { VisionGeminiService } from './vision-gemini.js';
 import { PetService } from './pet-service.js';
 import { planNamedNpcMoves } from './chat/plan-moves.js';
-import { startWorldClock, peek, buildMorningReport, refreshPropertyIncomes, queueProactive, runBusinessTraffic, dispatchNaturalProactive } from './world/clock.js';
+import { startWorldClock, peek, buildMorningReport, refreshPropertyIncomes, queueProactive, runBusinessTraffic, dispatchNaturalProactive, fastForwardDays } from './world/clock.js';
 import {
   listCorrespondence, getCorrespondence, markCorrespondence, appendCorrespondence,
-  setCorrespondenceStatus,
+  setCorrespondenceStatus, openCorrespondence,
 } from './world/correspondence.js';
+import { pickProactiveAdmirerLetter } from './world/admirer.js';
+import { buildWorldHub } from './world/hub.js';
 import { detectDrift, collectDrifters, buildDriftPrompt, applyPlacements, shouldHeal } from './world/society.js';
 import { readRecentEvents, shichenOf, saveState, appendEvents, nextEvent } from './world/state.js';
 import { beginStateBatch, endStateBatch, runInStateTurn } from './world/state.js';
@@ -2070,15 +2072,23 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    // POST /api/world/go { place }  → 我去某处（走 applyAction，单一写者）
+    // POST /api/world/go { place, placeId }  → 我去某处（走 applyAction，单一写者）
     if (req.method === 'POST' && matchRoute('/world/go')) {
       try {
         const body = await parseJsonBody(req, 32 * 1024);
-        let target = String(body.place || '').trim();
+        const explicitId = String(body.placeId || '').trim();
+        let target = explicitId || String(body.place || '').trim();
         if (!target) return sendJson(res, 400, { ok: false, error: '没说要哪儿' });
         const world = loadState(DATA_DIR);
+        // 精准 ID 锁定：凡客户端直接传入唯一 placeId（或已精确命中 world.places[key] / 带 __ 的子房 ID），
+        // 直接走精准路由，严禁被后续“模糊猜城/猜人/同城同名”劫持错位！
+        const isExactPlaceId = Boolean(
+          (explicitId && (world.places?.[explicitId] || explicitId.includes('__')))
+          || world.places?.[target]
+          || /^[a-z0-9_]+__[a-z0-9_]+$/i.test(target),
+        );
         // 兼容客户端房间药丸附带的住户标注（如「临江·提督王府·正房暖阁（杨采儿）」）：若带括号未直接命中地点，剥离末尾括号还原真实房名
-        if (!world.places?.[target] && !Object.values(world.places || {}).some((pl) => pl && pl.name === target)) {
+        if (!isExactPlaceId && !world.places?.[target] && !Object.values(world.places || {}).some((pl) => pl && pl.name === target)) {
           const stripped = target.replace(/[（(][^）)]+[）)]\s*$/, '').trim();
           if (stripped && (world.places?.[stripped] || Object.values(world.places || {}).some((pl) => pl && pl.name === stripped))) {
             target = stripped;
@@ -2091,6 +2101,7 @@ const server = http.createServer(async (req, res) => {
         // 记录相公移动前的位置，用于判定是否发生物理转场
         const prevLocation = (world.actors?.[actorId] || world.actors?.husband)?.location || '';
 
+        if (!isExactPlaceId) {
         // 说"回家/回府/回宅"（仅当未指定具体子院落/房间时）：夫妻同归一处，直达正房家眷守候之所
         const isGenericHome = target === 'home' || /^(回家|回府|回宅|回王宅|王宅)$/.test(target);
         const hasSpecificRoom = /(西厢|东跨院|书房|书斋|厨房|柴房|后院|暖阁|客房|门房|garden|wing|study)/i.test(target);
@@ -2197,6 +2208,7 @@ const server = http.createServer(async (req, res) => {
             }
           }
         } catch { /* 忽略 */ }
+        } // end if (!isExactPlaceId)
 
         // 目标若是尚未展开的房间 id（如 yang_mansion__hall），在门禁检查前先行实体化落地！
         try {
@@ -2210,14 +2222,20 @@ const server = http.createServer(async (req, res) => {
         } catch { /* 忽略 */ }
 
         // 叫门：要去的是别人的内院，先在门口递帖，允了才进
+        // 相公自家名下宅院（临江王府 / 京师提督王府 / 个人私宅）无条件自由进出，严禁误拦
         let knockLine = '';
         {
           const dest = world.places?.[target];
           const destId = dest?.id || target;
-          const home = dest ? residenceOf(world, destId) : null;
+          const isOwnMansion = actorId === 'husband' && (
+            /^(husband_room|wang_mansion|capital_mansion)/.test(String(destId))
+            || String(dest?.owner || '') === 'husband'
+            || /提督王府/.test(String(dest?.name || ''))
+          );
+          const home = (!isOwnMansion && dest) ? residenceOf(world, destId) : null;
           const homeId = home?.id || (Object.entries(world.places || {}).find(([, pl]) => pl === home)?.[0]) || null;
           const gateId0 = home?.rooms?.gate?.id || null;
-          if (home && homeId && String(home.owner || '') !== actorId && target !== gateId0) {
+          if (!isOwnMansion && home && homeId && String(home.owner || '') !== actorId && target !== gateId0) {
             const verdict = knock(world, actorId, homeId);
             if (!verdict.allowed) {
               // 门房拦住：直接落在大门，把门房的话原样回给相公
@@ -2493,7 +2511,80 @@ const server = http.createServer(async (req, res) => {
             if (moved) saveState(DATA_DIR, wEsc);
           }
         } catch { /* 忽略 */ }
-        return sendJson(res, 200, { ok: true, applied: Boolean(res2.applied), place: placeName2, line });
+        return sendJson(res, 200, { ok: true, applied: Boolean(res2.applied), place: placeName2, placeId: me2?.location || '', line });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: err.message });
+      }
+    }
+
+    // GET /api/world/hub  → 国风沙盒一站式交互中枢（顶部HUD / 两级地图 / 眼下风声 / 四大阵营寻人 / 场景动作胶囊）
+    if (req.method === 'GET' && matchRoute('/world/hub')) {
+      try {
+        const member = resolveMember(req, url);
+        if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效：请先登录' });
+        const actorId = member.actor || 'husband';
+        const world = peek(DATA_DIR);
+        return sendJson(res, 200, buildWorldHub(world, actorId));
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: err.message });
+      }
+    }
+
+    // POST /api/world/quick-action  → App 端优雅推进操作（听新红颜密信 / 静度一日），免切后台
+    if (req.method === 'POST' && matchRoute('/world/quick-action')) {
+      try {
+        const body = await parseJsonBody(req, 8 * 1024);
+        const member = resolveMember(req, url);
+        if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效：请先登录' });
+        const action = String(body?.action || '').trim();
+        const world = loadState(DATA_DIR);
+
+        if (action === 'admirer_letter') {
+          const mail = pickProactiveAdmirerLetter(world, {
+            forceAnyCity: true,
+            preferRoyal: Boolean(body?.preferRoyal),
+          });
+          if (!mail) {
+            return sendJson(res, 200, { ok: false, error: '四界红颜此刻暂未有新传书，不妨去宫苑或坊市走走' });
+          }
+          queueProactive(world, { ...mail, fallback: mail.text, type: 'proactive', force: true });
+          openCorrespondence(world, {
+            fromId: mail.actorId,
+            fromName: mail.actorName || mail.speaker,
+            to: 'husband',
+            kind: 'letter',
+            privacy: 'private',
+            placeId: mail.placeId || '',
+            placeName: mail.place || '',
+            source: mail.isRoyal ? '大内秘传' : '红颜香笺',
+            text: mail.text,
+          });
+          saveState(DATA_DIR, world);
+          return sendJson(res, 200, {
+            ok: true,
+            action,
+            mail,
+            message: `收到${mail.actorName || mail.speaker}传来的密信（在${mail.place || '暗处'}候驾）`,
+          });
+        }
+
+        if (action === 'pass_day') {
+          const days = Math.max(1, Math.min(7, Math.floor(Number(body?.days) || 1)));
+          const evs = [];
+          const resSkip = fastForwardDays(world, days, { events: evs });
+          saveState(DATA_DIR, world);
+          return sendJson(res, 200, {
+            ok: true,
+            action,
+            days,
+            day: Number(world.clock?.day) || 1,
+            shichen: world.clock?.shichen || '',
+            result: resSkip,
+            message: `光阴流转，已静度 ${days} 日（如今第 ${world.clock?.day || 1} 日）`,
+          });
+        }
+
+        return sendJson(res, 400, { ok: false, error: `未知快捷动作: ${action}` });
       } catch (err) {
         return sendJson(res, 500, { ok: false, error: err.message });
       }
