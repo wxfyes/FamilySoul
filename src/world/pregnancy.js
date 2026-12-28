@@ -103,3 +103,56 @@ export function buildWanerCareText(world, { isNight = false } = {}) {
   }
   return `【正妻·婉儿】：相公，算着日子已${label}，随时都要临盆了，稳婆已在偏院候着。外头事忙，相公千万早些回府守着妾身！`;
 }
+
+/**
+ * 判定母亲是否属于紫禁城皇后 / 六宫妃嫔（非王府内眷）
+ * 若怀上相公骨肉：明面上随皇姓封皇嗣养于深宫、天子蒙在鼓里，私下唯相公与娘娘二人知情暗认！
+ */
+export function isRoyalConsortMother(actor) {
+  if (!actor || actor.household) return false;
+  const id = String(actor.id || '');
+  const role = String(actor.role || '');
+  return (
+    id === 'empress_shen'
+    || id.startsWith('consort_')
+    || /皇后|贵妃|淑妃|德妃|贤妃|良妃|兰嫔|美人|婕妤|才人|嫔|昭仪|修仪/.test(role)
+  );
+}
+
+/**
+ * 判定母亲是否属于府外私密外室 / 人妻（非王府内眷且非后宫妃嫔）
+ * 同样不混入正妻后院早报，走私密暗认，绝不穿帮。
+ */
+export function isSecretOuterMother(actor) {
+  if (!actor || actor.household) return false;
+  return !isRoyalConsortMother(actor);
+}
+
+/**
+ * 为隐秘诞生的孩子生成雅致名字（皇室随萧姓、府外人妻随母/夫家姓、王府内宅随王姓）
+ */
+export function pickNewbornName(world, mother, isBoy) {
+  const used = new Set(Object.values(world?.actors || {}).map((a) => a?.name).filter(Boolean));
+  const royal = isRoyalConsortMother(mother);
+  const outer = isSecretOuterMother(mother);
+
+  let pool;
+  if (royal) {
+    pool = isBoy
+      ? ['萧承安', '萧承明', '萧承煜', '萧承瑾', '萧承暄', '萧承景', '萧承珩', '萧承昀']
+      : ['萧明昭', '萧明舒', '萧明宁', '萧明锦', '萧明婉', '萧明婳', '萧明瑢', '萧明徽'];
+  } else if (outer) {
+    const mSur = String(mother?.name || '林').slice(0, 1) || '林';
+    pool = isBoy
+      ? [`${mSur}景安`, `${mSur}文清`, `${mSur}承远`, `${mSur}明轩`, `${mSur}子谦`]
+      : [`${mSur}清婉`, `${mSur}语嫣`, `${mSur}知夏`, `${mSur}令仪`, `${mSur}念安`];
+  } else {
+    pool = isBoy
+      ? ['王承安', '王景行', '王明远', '王文轩', '王子敬', '王清晏', '王允初', '王嘉佑']
+      : ['王清宁', '王婉仪', '王明珠', '王知意', '王书瑶', '王安然', '王锦书', '王令仪'];
+  }
+  const pick = pool.find((n) => !used.has(n));
+  if (pick) return pick;
+  const sur = royal ? '萧' : (outer ? (String(mother?.name || '林').slice(0, 1) || '林') : '王');
+  return `${sur}${isBoy ? '安' : '宁'}${Math.floor(10 + Math.random() * 89)}`;
+}

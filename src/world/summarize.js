@@ -9,7 +9,7 @@ import { recentActivities } from './actors.js';
 import { recallMemories } from './memory.js';
 import { getHusbandOfficialInfo, ensureOfficialCredentials } from './items.js';
 import { isSameLocation } from './position.js';
-import { formatPregnancy, pregnancyStageInfo } from './pregnancy.js';
+import { formatPregnancy, pregnancyStageInfo, isRoyalConsortMother, isSecretOuterMother } from './pregnancy.js';
 
 function money(assets) {
   const parts = [];
@@ -371,32 +371,69 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
       }
     }
 
-    // 子嗣：谁生了谁，多大了
+    // 子嗣：严分内外！明面仅列王府内宅子嗣；深宫/府外暗认亲嗣仅在母妃/亲母独处时以私密血脉提醒
     try {
-      const kids = Object.values(world.actors || {}).filter((a) => a?.bornDay && a.role && /所生/.test(a.role));
-      if (kids.length > 0) {
+      const allKids = Object.values(world.actors || {}).filter((a) => a?.bornDay && a.role && /所生|所出/.test(a.role));
+      const publicKids = allKids.filter((k) => !k.secretFather && k.household);
+      if (publicKids.length > 0) {
         lines.push(
-          `【子嗣】${kids
+          `【王府子嗣】${publicKids
             .map((k) => `${k.name}（${k.role}，${Math.max(0, world.clock.day - Number(k.bornDay))}天）`)
             .join('、')}`,
+        );
+      }
+      const presentIds = new Set(
+        Object.values(world.actors || {})
+          .filter((a) => a && !a.dead && a.id !== 'husband' && isSameLocation(a.location, here))
+          .map((a) => a.id),
+      );
+      const hasOutsider = presentIds.has('emperor') || presentIds.has('empress_dowager') || presentIds.has('waner');
+      const secretKidsHere = allKids.filter((k) => k.secretFather === 'husband' && Array.isArray(k.parents) && presentIds.has(k.parents[0]));
+      if (secretKidsHere.length > 0 && !hasOutsider) {
+        lines.push(
+          `【暗认亲嗣·绝密守口如瓶】${secretKidsHere
+            .map((k) => `${k.name}（${k.role}，${k.secretLineageNote || '明面随皇姓/外姓，实为你亲生骨肉'}）`)
+            .join('；')} —— 仅你与生母私下心知肚明，对外绝不可露半点风声！`,
         );
       }
     } catch {
       /* 忽略 */
     }
 
-    // 身孕：怀上了就一直跟着她，精准展示月天周与医学阶段，杜绝早孕乱写胎动
+    // 身孕：严分内外！内宅妻妾照常展示；皇后/六宫妃嫔与府外私密人妻的身孕仅在当事人在场且无皇帝/太后/正妻在侧时私密注入，彻底杜绝穿帮！
     try {
-      const pregs = Object.values(world.actors || {}).filter((a) => a?.pregnancy && !a.pregnancy.born);
-      if (pregs.length > 0) {
+      const allPregs = Object.values(world.actors || {}).filter((a) => a?.pregnancy && !a.pregnancy.born);
+      const housePregs = allPregs.filter((a) => a.household);
+      if (housePregs.length > 0) {
         lines.push(
-          `【身孕】${pregs
+          `【内宅身孕】${housePregs
             .map((a) => {
               const d = Number(a.pregnancy.days) || 1;
               const st = pregnancyStageInfo(d);
               return `${a.name}（${formatPregnancy(d)}，${st.summary}）`;
             })
             .join('；')}`,
+        );
+      }
+      const presentIds2 = new Set(
+        Object.values(world.actors || {})
+          .filter((a) => a && !a.dead && a.id !== 'husband' && isSameLocation(a.location, here))
+          .map((a) => a.id),
+      );
+      const hasRiskyWitness = presentIds2.has('emperor') || presentIds2.has('empress_dowager') || presentIds2.has('waner');
+      const secretPregsHere = allPregs.filter(
+        (a) => (isRoyalConsortMother(a) || isSecretOuterMother(a)) && presentIds2.has(a.id),
+      );
+      if (secretPregsHere.length > 0 && !hasRiskyWitness) {
+        lines.push(
+          `【隐秘身孕·绝密】${secretPregsHere
+            .map((a) => {
+              const d = Number(a.pregnancy.days) || 1;
+              const st = pregnancyStageInfo(d);
+              const cover = isRoyalConsortMother(a) ? '明面上算作天子龙嗣、对外严守秘密' : '明面上秘不示人、不惊动王府内宅';
+              return `${a.name}（${formatPregnancy(d)}，${st.summary}，实怀相公骨肉；${cover}）`;
+            })
+            .join('；')} —— 唯相公与当事人二人私下知情暗认，绝不许向天子、太后、正妻及任何外人泄露半个字！`,
         );
       }
     } catch {

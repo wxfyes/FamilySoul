@@ -28,7 +28,7 @@ import { runAging } from './aging.js';
 import { runMigration, settleMigrants } from './migration.js';
 import { evictTrespassers } from './dwelling.js';
 import { roomForHour, routineFor } from './room-life.js';
-import { formatPregnancy, buildWanerCareText } from './pregnancy.js';
+import { formatPregnancy, buildWanerCareText, isRoyalConsortMother, isSecretOuterMother, pickNewbornName } from './pregnancy.js';
 import { computeFiscalProjection, applyDailyFiscalConsequences } from './treasury-reform.js';
 import { pickProactiveAdmirerLetter } from './admirer.js';
 import { advanceWorldTick } from './tick.js';
@@ -327,8 +327,8 @@ export function buildMorningReport(world) {
   incomeTotal = Math.max(85.0, Math.round(incomeTotal * 100) / 100);
   const highlightText = highlights.length > 0 ? `；其中【商情进项】：${highlights.slice(0, 2).join('；')}` : '';
 
-  // 身孕喜讯汇报（精准月天周，告别第30~59天死卡「1个月」）
-  const pregs = Object.values(world.actors || {}).filter((a) => a?.pregnancy && !a.pregnancy.born);
+  // 身孕喜讯汇报：严分内外！府中早报只汇报内宅妻妾（household === true），绝不将皇后/妃嫔或府外私密人妻混入早报穿帮！
+  const pregs = Object.values(world.actors || {}).filter((a) => a?.pregnancy && !a.pregnancy.born && a.household);
   let pregText = '';
   if (pregs.length > 0) {
     pregText = `，后院${pregs.map((a) => `${a.name}娘子已${formatPregnancy(a.pregnancy.days)}`).join('、')}`;
@@ -450,7 +450,7 @@ function runLifecycle(world, events, queuePush) {
   const day = Number(world.clock?.day) || 1;
   world.flags = world.flags || {};
 
-  // ① 生子：孕期满 280 天
+  // ① 生子：孕期满 280 天（严分三类：王府内宅随王姓入家谱 / 深宫后妃随皇姓萧封皇嗣私下暗认 / 府外人妻外室私密相认绝不穿帮）
   for (const a of Object.values(world.actors || {})) {
     if (!a || a.dead || !a.pregnancy || a.pregnancy.born) continue;
     a.pregnancy.days = (Number(a.pregnancy.days) || 0) + 1;
@@ -460,19 +460,133 @@ function runLifecycle(world, events, queuePush) {
     world.flags.npcSeq = (Number(world.flags.npcSeq) || 0) + 1;
     const cid = `npc_${world.flags.npcSeq}`;
     const isBoy = Math.random() < 0.5;
-    const surnames = ['王', '沈', '林'];
-    const sn = surnames[Math.floor(Math.random() * surnames.length)];
-    world.actors[cid] = {
-      id: cid, name: `${sn}${isBoy ? '郎' : '娘'}`, role: `${a.name}的${isBoy ? '儿子' : '女儿'}`,
-      gender: isBoy ? 'male' : 'female', origin: 'spawned',
-      age: 0, household: true, home: a.home || 'backyard', location: a.home || 'backyard',
-      parents: [a.id, fatherId],
-      relations: { husband: { trust: 40, desire: 0, fear: 0, grievance: 0 } },
-      schedule: [],
-    };
-    addMemory(world, { text: `${a.name}生了${isBoy ? '个儿子' : '个女儿'}`, day, about: [a.id, 'husband'], visible: 'private' });
-    events.push(nextEvent(world, { action: 'birth', actor: a.id, place: a.location, payload: { text: `${a.name}添了${isBoy ? '个儿子' : '个女儿'}` }, isPublic: true }));
-    queuePush?.({ to: 'husband', reason: 'birth', facts: { 生子: a.name }, fallback: `${a.name}生了，母子平安。`, force: true });
+    const childName = pickNewbornName(world, a, isBoy);
+    const royalMother = isRoyalConsortMother(a);
+    const outerMother = isSecretOuterMother(a);
+
+    if (royalMother) {
+      // 紫禁城皇后/六宫妃嫔诞子：明面随皇姓封皇子/皇女养于母妃寝宫，皇帝蒙在鼓里龙颜大悦，私下唯相公与娘娘暗认亲生骨肉！
+      world.actors[cid] = {
+        id: cid,
+        name: childName,
+        role: isBoy ? `大乾皇子（${a.name}所出）` : `大乾皇女（${a.name}所出）`,
+        gender: isBoy ? 'male' : 'female',
+        origin: 'spawned',
+        royal: true,
+        age: 0,
+        bornDay: day,
+        household: false,
+        home: a.home || a.location || 'palace_kunning',
+        location: a.home || a.location || 'palace_kunning',
+        city: '京城',
+        parents: [a.id, 'emperor'],
+        secretFather: fatherId,
+        secretLineageNote: `明面上随皇姓「萧」为大乾皇嗣、天子龙颜大悦，实为太子太保王甯与${a.name}的亲生骨肉，唯二人心知肚明、对外绝口不提。`,
+        relations: { husband: { trust: 50, desire: 0, fear: 0, grievance: 0 } },
+        schedule: [],
+      };
+      addMemory(world, {
+        text: `【深宫暗认亲嗣】${a.name}诞下${isBoy ? '皇子' : '皇女'}「${childName}」，明面上随皇姓认作天子龙嗣、朝野同庆，实则是你王甯的亲生骨肉，唯你与${a.name}私下暗认、守口如瓶。`,
+        day,
+        about: [a.id, 'husband'],
+        visible: 'private',
+        kind: 'major',
+      });
+      events.push(nextEvent(world, {
+        action: 'birth',
+        actor: a.id,
+        place: a.location,
+        payload: { text: `紫禁城大喜：${a.name}诞下${isBoy ? '皇子' : '皇女'}「${childName}」，天子萧景隆龙颜大悦` },
+        isPublic: true,
+      }));
+      queuePush?.({
+        to: 'husband',
+        reason: 'birth',
+        facts: { 宫中秘喜: `${a.name}诞下${isBoy ? '皇子' : '皇女'}「${childName}」（明面皇嗣、暗为亲生）` },
+        fallback: `【大内秘信】${a.name}平安诞下${isBoy ? '皇子' : '皇女'}「${childName}」。明面上天子大喜以为喜得龙嗣，娘娘托心腹悄悄递话与你：母子平安，孩儿眉眼像极了你，对外切记守口如瓶。`,
+        force: true,
+      });
+    } else if (outerMother) {
+      // 府外人妻 / 私密外室诞子：不入王府明面家谱、不惊动正妻后院，私密暗认
+      world.actors[cid] = {
+        id: cid,
+        name: childName,
+        role: `${a.name}的${isBoy ? '儿子' : '女儿'}`,
+        gender: isBoy ? 'male' : 'female',
+        origin: 'spawned',
+        age: 0,
+        bornDay: day,
+        household: false,
+        home: a.home || a.location || 'street',
+        location: a.home || a.location || 'street',
+        city: a.city || '临江府',
+        parents: [a.id, fatherId],
+        secretFather: fatherId,
+        secretLineageNote: `实为王甯与${a.name}的亲生骨肉，养于府外、秘不示人，不惊动内宅。`,
+        relations: { husband: { trust: 45, desire: 0, fear: 0, grievance: 0 } },
+        schedule: [],
+      };
+      addMemory(world, {
+        text: `【府外秘喜】${a.name}平安诞下${isBoy ? '儿子' : '女儿'}「${childName}」，系你王甯亲生骨肉，暂养于她处、私下照拂，不惊动内宅正妻。`,
+        day,
+        about: [a.id, 'husband'],
+        visible: 'private',
+        kind: 'major',
+      });
+      events.push(nextEvent(world, {
+        action: 'birth',
+        actor: a.id,
+        place: a.location,
+        payload: { text: `${a.name}平安添了${isBoy ? '个儿子' : '个女儿'}「${childName}」` },
+        isPublic: false,
+      }));
+      queuePush?.({
+        to: 'husband',
+        reason: 'birth',
+        facts: { 私密添丁: `${a.name}诞下「${childName}」` },
+        fallback: `【私信报喜】${a.name}平安诞下${isBoy ? '儿子' : '女儿'}「${childName}」，母子平安，正盼你得空悄悄过去瞧瞧孩儿。`,
+        force: true,
+      });
+    } else {
+      // 王府内宅妻妾（含赐婚入府公主）：明媒正娶、随王姓、入王府家谱
+      world.actors[cid] = {
+        id: cid,
+        name: childName,
+        role: `王府${isBoy ? '公子' : '千金'}（${a.name}所生）`,
+        gender: isBoy ? 'male' : 'female',
+        origin: 'spawned',
+        age: 0,
+        bornDay: day,
+        household: true,
+        home: a.home || 'husband_room',
+        location: a.home || 'husband_room',
+        city: a.city || '临江府',
+        parents: [a.id, fatherId],
+        relations: { husband: { trust: 50, desire: 0, fear: 0, grievance: 0 } },
+        schedule: [],
+      };
+      addMemory(world, {
+        text: `王府大喜：${a.name}诞下${isBoy ? '公子' : '千金'}「${childName}」，母子平安。`,
+        day,
+        about: [a.id, 'husband'],
+        visible: 'public',
+        kind: 'major',
+      });
+      events.push(nextEvent(world, {
+        action: 'birth',
+        actor: a.id,
+        place: a.location,
+        payload: { text: `${a.name}添了${isBoy ? '个儿子' : '个女儿'}「${childName}」` },
+        isPublic: true,
+      }));
+      queuePush?.({
+        to: 'husband',
+        reason: 'birth',
+        facts: { 生子: `${a.name}（${childName}）` },
+        fallback: `王府大喜！${a.name}平安诞下${isBoy ? '公子' : '千金'}「${childName}」，母子平安！`,
+        force: true,
+      });
+    }
   }
 
   // ② 衰老与病亡：按现实年死亡率换算为日概率（65岁以下不无故老死；天子/家眷/在任朝堂重臣不因随机掷骰子暴毙，其生死归于剧情与司法因果）
