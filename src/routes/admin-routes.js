@@ -1727,9 +1727,11 @@ export async function handleAdminRoutes(req, res, ctx) {
         a.household = false;
         a.marital = 'single';
         if (body.restoreRole) a.role = String(body.restoreRole);
+        if (body.restoreTitle) a.title = String(body.restoreTitle);
         if (body.restoreHome && world.places?.[body.restoreHome]) {
           a.home = body.restoreHome;
           a.quarters = body.restoreHome;
+          a.location = body.restoreHome;
           delete a.assignedRoom;
           a.residence = { type: 'family', placeId: body.restoreHome };
         }
@@ -1743,19 +1745,31 @@ export async function handleAdminRoutes(req, res, ctx) {
         let removedItems = 0;
         if (Array.isArray(world.items) && name) {
           const iBefore = world.items.length;
-          world.items = world.items.filter((it) => !(it && String(it.name || '').includes(name) && String(it.name || '').includes('婚书')));
+          world.items = world.items.filter((it) => !(it && String(it.name || '').includes(name) && /婚书|赐婚|下嫁驸马圣旨/.test(String(it.name || ''))));
           removedItems = iBefore - world.items.length;
         }
 
         let removedMilestones = 0;
         if (Array.isArray(world.milestones) && name) {
           const msBefore = world.milestones.length;
-          world.milestones = world.milestones.filter((m) => !(String(m || '').includes(name) && /迎娶|婚书|聘纳/.test(String(m || ''))));
+          world.milestones = world.milestones.filter((m) => !(String(m || '').includes(name) && /迎娶|婚书|聘纳|赐婚|指婚|下嫁/.test(String(m || ''))));
           removedMilestones = msBefore - world.milestones.length;
         }
 
+        let removedMemories = 0;
+        if (Array.isArray(world.memories) && name) {
+          const memBefore = world.memories.length;
+          world.memories = world.memories.filter((mem) => !(mem && String(mem.text || '').includes(name) && /颁下御笔赐婚圣旨|指婚下嫁/.test(String(mem.text || ''))));
+          removedMemories = memBefore - world.memories.length;
+        }
+
+        const refund = Number(body.refundSilver) || 0;
+        if (refund > 0 && world.assets) {
+          world.assets.silver = Math.max(0, Math.round(((Number(world.assets.silver) || 0) - refund) * 100) / 100);
+        }
+
         saveState(DATA_DIR, world);
-        console.log(`[MarriageRevoke] 已撤回 ${name}(${wifeId}) 误录婚书：婚谱-${removedMarriages} 行囊婚书-${removedItems} 大事记-${removedMilestones}（保留全部好感与记忆）`);
+        console.log(`[MarriageRevoke] 已撤回 ${name}(${wifeId}) 误录婚书：婚谱-${removedMarriages} 行囊-${removedItems} 大事记-${removedMilestones} 记忆-${removedMemories}（保留全部好感与记忆）`);
         return sendJson(res, 200, {
           ok: true,
           wifeId,
