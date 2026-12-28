@@ -886,34 +886,63 @@ export function promoteYangShenzhi(world) {
 }
 
 /**
- * 乾清宫御前呈递铁证：面圣平反沈家旧案 & 呈交清党铁证
+ * 单一口径判定一件随身行囊物品是否属于朝堂/刑律铁证（供呈递与面板共用，杜绝 8 件 vs 10 件口径分裂）
+ */
+function isCourtEvidenceItem(it) {
+  if (!it) return false;
+  return (
+    it.kind === '证据'
+    || it.kind === '卷宗'
+    || /沈家旧案|随科|私账暗册|暗账|分赃|供状|认罪|口供|查抄|密调京营|卖官鬻爵|名录|榜文/.test(String(it.name || ''))
+  );
+}
+
+/**
+ * 乾清宫御前呈递铁证：面圣平反沈家旧案 & 呈交清党铁证（带已呈御览闭环标记，杜绝重复呈递）
  */
 export function presentEvidenceToEmperor(world) {
   const husbandItems = itemsOf(world, 'husband');
-  const evidenceItems = Array.isArray(husbandItems)
-    ? husbandItems.filter((it) => it && (
-      it.kind === '证据'
-      || /沈家旧案|随科|私账暗册|分赃册|密调京营|卖官鬻爵|认罪|口供|查抄/.test(String(it.name || ''))
-    ))
+  const allEvidence = Array.isArray(husbandItems)
+    ? husbandItems.filter(isCourtEvidenceItem)
     : [];
 
-  if (evidenceItems.length === 0) {
+  if (allEvidence.length === 0) {
     return { ok: false, error: '随身行囊中尚无贪墨与谋逆铁证文卷，请先下诏狱提审或锦衣卫抄家起获证物。' };
   }
 
+  const unpresented = allEvidence.filter((it) => !it.presentedToEmperor);
+  if (unpresented.length === 0) {
+    return {
+      ok: true,
+      alreadyPresented: true,
+      evidenceCount: 0,
+      text: '（行囊中现有铁证均已呈递乾清宫御览留档，沈家旧案业已昭雪平反。日后提审抄家再获新证，方可再次面圣呈奏。）',
+    };
+  }
+
+  const dayNow = Number(world.clock?.day) || 1;
+  for (const it of unpresented) {
+    it.presentedToEmperor = true;
+    it.presentedDay = dayNow;
+  }
+
   world.flags = world.flags || {};
+  const firstVindication = !world.flags.shenFamilyVindicated;
   world.flags.shenFamilyVindicated = true;
+  world.flags.lastEvidencePresentedDay = dayNow;
 
   const msTitle = '【乾清宫呈递铁证·天子下旨彻底昭雪沈家旧案】';
   world.milestones = Array.isArray(world.milestones) ? world.milestones : [];
   if (!world.milestones.some((m) => String(m).includes('彻底昭雪沈家旧案'))) {
-    world.milestones.unshift(`${msTitle}：相公于乾清宫御案前亲呈【${evidenceItems.slice(0, 3).map((e) => e.name).join('、')}】，当今天子萧景隆拍案大怒，当场朱批降旨：沈家当年清白无辜，特予平反昭雪，追复沈侍郎官爵谥号；崔党贪官尽数查办抄没，正妻沈婉儿沉冤得雪！`);
+    world.milestones.unshift(`${msTitle}：相公于乾清宫御案前亲呈【${unpresented.slice(0, 3).map((e) => e.name).join('、')}】，当今天子萧景隆拍案大怒，当场朱批降旨：沈家当年清白无辜，特予平反昭雪，追复沈侍郎官爵谥号；崔党贪官尽数查办抄没，正妻沈婉儿沉冤得雪！`);
   }
 
   return {
     ok: true,
-    evidenceCount: evidenceItems.length,
-    text: `（紫禁城·乾清宫内。相公自随身行囊中取出【${evidenceItems.slice(0, 4).map((e) => e.name).join('、')}】共 ${evidenceItems.length} 件铁证，双手呈递御案！\n天子萧景隆御览之下拍案大怒：“好一个崔元礼！贪墨军饷、私贩官盐、竟还敢暗控京营陷害忠良！太保放手去办，凡名单上之人，无论抄家、流放还是斩立决，朕一律准奏朱批，明发天下公告！”）`,
+    evidenceCount: unpresented.length,
+    text: firstVindication
+      ? `（紫禁城·乾清宫内。相公自随身行囊中取出【${unpresented.slice(0, 4).map((e) => e.name).join('、')}】共 ${unpresented.length} 件铁证，双手呈递御案！\n天子萧景隆御览之下拍案大怒：“好一个崔元礼！贪墨军饷、私贩官盐、竟还敢暗控京营陷害忠良！太保放手去办，凡名单上之人，无论抄家、流放还是斩立决，朕一律准奏朱批，明发天下公告！”\n【以上 ${unpresented.length} 件铁证均已加盖御印留档，沈家旧案彻底昭雪平反！】）`
+      : `（紫禁城·乾清宫内。相公将新起获的【${unpresented.slice(0, 4).map((e) => e.name).join('、')}】共 ${unpresented.length} 件新证呈递御案，天子朱批收档，命太保继续深挖余党！）`,
   };
 }
 
@@ -972,10 +1001,19 @@ export function getJusticeOverview(world, { search = '' } = {}) {
     .filter((a) => a && (a.verdict || a.estateConfiscated || (a.dead && a.deadReason && /太保|法旨|斩/.test(a.deadReason))))
     .map((a) => formatActor(a, CORE_PURGE_IDS.includes(a.id)));
 
-  // 5. 相公随身行囊中已起获的朝堂证据
+  // 5. 相公随身行囊中已起获的朝堂证据（与呈递入口统一口径，带是否已呈御览状态）
   const evidences = itemsOf(world, 'husband')
-    .filter((it) => it && (it.kind === '证据' || it.kind === '卷宗' || /沈家旧案|暗账|分赃|供状|查抄|手书|名录|榜文/.test(String(it.name || ''))))
-    .map((it) => ({ id: it.id, name: it.name, kind: it.kind, note: it.note || '' }));
+    .filter(isCourtEvidenceItem)
+    .map((it) => ({
+      id: it.id,
+      name: it.name,
+      kind: it.kind,
+      note: it.note || '',
+      presented: Boolean(it.presentedToEmperor),
+      presentedDay: Number(it.presentedDay) || 0,
+    }));
+  const unpresentedEvidenceCount = evidences.filter((e) => !e.presented).length;
+  const presentedEvidenceCount = evidences.length - unpresentedEvidenceCount;
 
   const totalConfiscatedSilver = concluded.reduce((s, a) => s + (Number(a.estateConfiscated?.totalSilver) || 0), 0);
 
@@ -985,6 +1023,8 @@ export function getJusticeOverview(world, { search = '' } = {}) {
       prisonerCount: prisoners.length,
       concludedCount: concluded.length,
       evidenceCount: evidences.length,
+      unpresentedEvidenceCount,
+      presentedEvidenceCount,
       totalConfiscatedSilver: round2(totalConfiscatedSilver),
       treasurySilver: round2(Number(world.court?.treasury?.silver) || 0),
       husbandSilver: round2(Number(world.assets?.silver) || 0),

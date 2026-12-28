@@ -704,13 +704,17 @@ class _JusticeSheetState extends State<JusticeSheet> {
   Widget _buildConcludedTab() {
     final concluded = ((_data?['concluded'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final evidences = ((_data?['evidences'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final summary = (_data?['summary'] as Map?) ?? const {};
+    final shenVindicated = summary['shenVindicated'] == true;
+    final unpresentedCount = (summary['unpresentedEvidenceCount'] as num?)?.toInt()
+        ?? evidences.where((e) => e['presented'] != true).length;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
-        if (evidences.isNotEmpty)
+        if (unpresentedCount > 0)
           InkWell(
-            onTap: () => _runAction({'action': 'present_evidence'}, title: '乾清宫御前呈递铁证'),
+            onTap: _busy ? null : () => _runAction({'action': 'present_evidence'}, title: '乾清宫御前呈递铁证'),
             borderRadius: BorderRadius.circular(12),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
@@ -723,10 +727,32 @@ class _JusticeSheetState extends State<JusticeSheet> {
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const Icon(Icons.auto_awesome_rounded, color: _gold, size: 16),
                 const SizedBox(width: 6),
-                Text('向皇上呈递行囊铁证 (${evidences.length}件) · 昭雪平反',
-                    style: const TextStyle(color: _gold, fontSize: 13, fontWeight: FontWeight.w700)),
+                Text(
+                  shenVindicated
+                      ? '向皇上呈递新起获铁证 ($unpresentedCount件) · 御前留档'
+                      : '向皇上呈递行囊铁证 ($unpresentedCount件) · 昭雪平反',
+                  style: const TextStyle(color: _gold, fontSize: 13, fontWeight: FontWeight.w700),
+                ),
               ]),
             ),
+          )
+        else if (shenVindicated || evidences.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF10B981).withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.45)),
+            ),
+            child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.verified_rounded, color: Color(0xFF34D399), size: 16),
+              SizedBox(width: 6),
+              Text(
+                '现有铁证已全数呈递御前 · 沈家旧案已昭雪平反',
+                style: TextStyle(color: Color(0xFF34D399), fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+            ]),
           ),
         const Text('已审结 / 抄家卷宗', style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
@@ -766,7 +792,34 @@ class _JusticeSheetState extends State<JusticeSheet> {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(10), border: Border.all(color: _line)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${ev['name'] ?? ''}', style: const TextStyle(color: _gold, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              Row(children: [
+                Expanded(
+                  child: Text(
+                    '${ev['name'] ?? ''}',
+                    style: TextStyle(
+                      color: ev['presented'] == true ? Colors.white70 : _gold,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: (ev['presented'] == true ? const Color(0xFF10B981) : _gold).withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    ev['presented'] == true ? '已呈御览' : '待呈御前',
+                    style: TextStyle(
+                      color: ev['presented'] == true ? const Color(0xFF34D399) : _gold,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ]),
               if ((ev['note'] ?? '').toString().isNotEmpty) ...[
                 const SizedBox(height: 3),
                 Text('${ev['note']}', style: const TextStyle(color: Colors.white54, fontSize: 11, height: 1.35)),

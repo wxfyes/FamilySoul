@@ -22,7 +22,7 @@ concurrency:
 jobs:
   build-ios:
     name: Build Unsigned IPA on macOS
-    runs-on: macos-latest # 使用 GitHub 官方最新 macOS Apple Silicon 环境
+    runs-on: macos-15 # 避开全网扎堆排队的 macos-latest(macos-26) 池，选用 Apple Silicon macos-15 更快且稳定
 
     steps:
       - name: Checkout repository

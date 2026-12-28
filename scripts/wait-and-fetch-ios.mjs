@@ -15,28 +15,33 @@ async function main() {
     'X-GitHub-Api-Version': '2022-11-28',
   };
 
-  console.log('[iOS Auto] 开始监控云端构建流...');
+  const targetSha = (process.argv[2] || '').trim().toLowerCase();
+  console.log(`[iOS Auto] 开始监控云端构建流...${targetSha ? ` (目标提交: ${targetSha})` : ''}`);
 
   while (true) {
     try {
-      const runsRes = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/build-mobile-ios.yml/runs?per_page=1`, { headers });
+      const runsRes = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/build-mobile-ios.yml/runs?per_page=5`, { headers });
       if (!runsRes.ok) {
         console.log(`获取 runs 失败: ${runsRes.status}`);
         await new Promise(r => setTimeout(r, 20000));
         continue;
       }
       const runsData = await runsRes.json();
-      const latestRun = runsData.workflow_runs?.[0];
+      const runs = runsData.workflow_runs || [];
+      const latestRun = targetSha
+        ? runs.find(r => String(r.head_sha || '').toLowerCase().startsWith(targetSha))
+        : runs[0];
       if (!latestRun) {
-        console.log('未找到 run');
-        await new Promise(r => setTimeout(r, 20000));
+        console.log(`[iOS Auto] 等待目标提交 ${targetSha || 'latest'} 入队...`);
+        await new Promise(r => setTimeout(r, 15000));
         continue;
       }
 
-      console.log(`[iOS Auto] Run ID: ${latestRun.id}, 状态: ${latestRun.status}, 结论: ${latestRun.conclusion}`);
+      console.log(`[iOS Auto] Run ID: ${latestRun.id} (${String(latestRun.head_sha || '').slice(0, 7)}), 状态: ${latestRun.status}, 结论: ${latestRun.conclusion}`);
       if (latestRun.status === 'completed') {
         if (latestRun.conclusion !== 'success') {
-          throw new Error(`构建失败: ${latestRun.conclusion}`);
+          console.error(`❌ [iOS Auto] 构建结束但未成功: ${latestRun.conclusion} (Run ${latestRun.id})`);
+          process.exit(1);
         }
 
         const artifactsRes = await fetch(`https://api.github.com/repos/${repo}/actions/runs/${latestRun.id}/artifacts`, { headers });
