@@ -103,6 +103,13 @@ export function resolveTurnTarget({ world, viewerId = 'husband', say = '', prese
     return { kind: 'npc', actor: here[0], actorId: here[0].id, named: false, solePresent: true };
   }
 
+  // ③.5 刚发密信邀约相公来此处赴会的正主红颜：相公依约登门未点名时，由发信邀约佳人绝对优先主答，绝不让无关旁人（如瑞王）抢麦胡编！
+  const nowTs = Date.now();
+  const inviter = here.find((a) => a?.pendingInvite && (nowTs - Number(a.pendingInvite.at || 0)) < 48 * 3600 * 1000);
+  if (inviter) {
+    return { kind: 'npc', actor: inviter, actorId: inviter.id, named: false };
+  }
+
   // ④ 上次聊的是谁（且这个人在场且未离场）
   const partnerId = String((world?.chatPartners || {})[viewerId] || '');
   const partner = partnerId ? actors[partnerId] : null;

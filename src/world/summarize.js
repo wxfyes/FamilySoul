@@ -349,6 +349,19 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
           lines.push(`【大乾皇室谱系（铁定事实，严禁乱辈分或编造不存在的公主）】${parts.join('；')}。`);
         }
       }
+      // 密信赴约上下文注入：若在场佳人刚给相公发过密信邀约来此处相会，直接把信中事由注入，杜绝进门失忆装傻或旁人抢答胡编
+      const nowMs = Date.now();
+      const invitersHere = presentActors.filter((a) => {
+        if (!a) return false;
+        if (a.pendingInvite && (nowMs - Number(a.pendingInvite.at || 0)) < 48 * 3600 * 1000 && (!a.pendingInvite.placeId || isSameLocation(a.pendingInvite.placeId, here))) {
+          return true;
+        }
+        return false;
+      });
+      if (invitersHere.length > 0) {
+        const invLines = invitersHere.map((a) => `${a.name}（刚发密信约相公来此私会，信中写明：「${String(a.pendingInvite.text || '').slice(0, 140)}」）`);
+        lines.push(`【密信赴约实情（必须紧扣接话，严禁失忆装傻或无关旁人抢话胡编）】${invLines.join('；')}。此刻相公依约登门，必须由发信佳人亲自顺着信中事由柔声开口！`);
+      }
       // 在场的人各有自己的店/家：她在这儿说的"下楼招呼客人"，不是指自己的铺子
       const away = presentActors
         .filter((a) => a.home && a.home !== here && world.places?.[a.home])

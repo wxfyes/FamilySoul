@@ -209,7 +209,7 @@ export function ensureImperialHarem(world) {
       relations: { husband: { trust: 65, desire: 0, fear: 5, grievance: 0, favor: 68 } },
       schedule: [
         { at: 9, do: '在御花园写生赏荷', place: 'palace_garden' },
-        { at: 14, do: '去京城翠微茶楼品茗听曲', place: 'capital_teahouse' },
+        { at: 14, do: '去京师正阳门大街古玩铺鉴赏字画', place: 'capital_street' },
         { at: 18, do: '回重华宫鉴赏古玩', place: 'palace_donggong' },
       ],
     },
@@ -611,6 +611,12 @@ export function ensureImperialHarem(world) {
       const cur = world.actors[spec.id];
       if (spec.id === 'princess_zhaoyang' && Number(cur.age) < 26) {
         cur.age = 26;
+      }
+      if (spec.id === 'prince_jingmo') {
+        if (cur.location === 'capital_teahouse') cur.location = 'palace_donggong';
+        if (Array.isArray(cur.schedule) && cur.schedule.some((s) => s?.place === 'capital_teahouse')) {
+          cur.schedule = spec.schedule;
+        }
       }
       if (/^(empress_|consort_)/.test(spec.id) && Number(cur.age) > 26) {
         cur.age = spec.age;

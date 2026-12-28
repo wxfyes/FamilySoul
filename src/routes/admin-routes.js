@@ -20,7 +20,8 @@ import { openCorrespondence } from '../world/correspondence.js';
 import { detectDrift, collectDrifters, buildDriftPrompt, applyPlacements } from '../world/society.js';
 import { readRecentEvents, shichenOf, saveState, worldDate, loadState } from '../world/state.js';
 import { buildStateSummary } from '../world/summarize.js';
-import { maybeOfferAlliance } from '../world/marriage.js';
+import { maybeOfferAlliance, grantImperialPrincessMarriage } from '../world/marriage.js';
+import { syncAutoChronicle } from '../world/auto-chronicle.js';
 import { advanceWorldTick } from '../world/tick.js';
 import { isPlaceNameOk } from '../world/ledger-rules.js';
 import { pursueGoals, refreshGoals } from '../world/goals.js';
@@ -1680,6 +1681,32 @@ export async function handleAdminRoutes(req, res, ctx) {
         });
         saveState(DATA_DIR, world);
         return sendJson(res, 200, { ok: true, result: divRes });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: err.message });
+      }
+    }
+
+    // 9.38 通用皇室赐婚圣旨落户补录 POST /api/admin/marriage/grant-princess { ids: ['princess_anle'] }
+    if (req.method === 'POST' && pathname === '/api/admin/marriage/grant-princess') {
+      try {
+        const body = await parseJsonBody(req, 32 * 1024);
+        const ids = Array.isArray(body.ids) ? body.ids : [body.id].filter(Boolean);
+        const world = peek(DATA_DIR);
+        const grantRes = grantImperialPrincessMarriage(world, ids);
+        if (grantRes.ok) {
+          for (const m of grantRes.married) {
+            addMemory(world, {
+              text: `第${world.clock?.day || 1}日，天子萧景隆颁下御笔赐婚圣旨，将${m.label}${m.name}指婚下嫁相公王甯为正室平妻，赐皇家妆奁白银两千两，举国同庆。`,
+              about: ['husband', 'emperor', m.id],
+              visible: 'public',
+              kind: 'major',
+              day: Number(world.clock?.day) || 1,
+            });
+          }
+          syncAutoChronicle(world);
+          saveState(DATA_DIR, world);
+        }
+        return sendJson(res, 200, { ok: true, ...grantRes });
       } catch (err) {
         return sendJson(res, 500, { ok: false, error: err.message });
       }

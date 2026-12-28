@@ -11,7 +11,7 @@ import { applySummon, applyNpcDeparture } from '../world/summon.js';
 import { resolvePlaceTarget } from '../world/places-target.js';
 import { sanePrice, priceHint } from '../world/pricing.js';
 import { hireStaff } from '../world/employment.js';
-import { proposeMarriage, acceptAlliance, declineAlliance, executeMarriageAlliance } from '../world/marriage.js';
+import { proposeMarriage, acceptAlliance, declineAlliance, executeMarriageAlliance, grantImperialPrincessMarriage } from '../world/marriage.js';
 import { quellBandits } from '../world/bandits.js';
 import { addMemory } from '../world/memory.js';
 import { ensureProjectProperty } from '../world/projects.js';
@@ -963,14 +963,20 @@ export function executeNarrativeTags({
       }
     } catch { /* 忽略 */ }
 
-    // 8.785 皇室赐婚尚主落账：支持四位公主（嘉宁/昭阳/永宁/安乐）逐一或全员赐婚入王府后宫！
+    // 8.785 皇室赐婚尚主全自动落户：只要天子在场且亲口准婚/颁旨赐婚，支持四位公主全名与简称（清欢/明月/念瑶/晚棠）即刻自动落户！
     try {
       const sayS = String(sayText || '');
       const repS = String(reply || '');
-      const askPrincess = /(?:娶|求娶|迎娶|赐婚|尚主|下聘|纳).{0,10}(?:公主|萧清欢|嘉宁|萧明月|昭阳|萧念瑶|永宁|萧晚棠|安乐|皇妹|长公主)|(?:公主|萧清欢|萧明月|萧念瑶|萧晚棠).{0,8}(?:嫁给我|赐婚|赐予我|做我|入府|后宫)/.test(sayS);
-      const emperorAgreed = /(?:准奏|准了|朕准|赐婚|指婚|下旨|拟旨|许配|嫁与|朕的皇妹|嘉宁|昭阳|永宁|安乐|驸马|尚主|良缘|成全|答应|应下|愿意嫁)/.test(repS);
-      if (askPrincess && emperorAgreed) {
-        const wP = loadState(dataDir);
+      const wP = loadState(dataDir);
+      const husLoc = wP.actors?.husband?.location;
+      const empLoc = wP.actors?.emperor?.location;
+      const emperorPresent = Boolean(husLoc && empLoc && empLoc === husLoc);
+      const emperorRefused = /(?:不可|休想|驳回|不准|容后再议|另择佳婿|绝无可能|朕不同意)/.test(repS);
+      const askPrincess = /(?:娶|求娶|迎娶|赐婚|尚主|下聘|纳).{0,16}(?:公主|萧清欢|嘉宁|清欢|萧明月|昭阳|明月|萧念瑶|永宁|念瑶|萧晚棠|安乐|晚棠|皇妹|皇姐|长公主|了她|她)|(?:公主|萧清欢|嘉宁|清欢|萧明月|昭阳|明月|萧念瑶|永宁|念瑶|萧晚棠|安乐|晚棠).{0,10}(?:嫁给我|赐婚|赐予我|做我|入府|后宫|婚事|平妻)/.test(sayS);
+      const emperorDecreeExplicit = /(?:朕便准了|朕准了|朕准奏|亲拟旨意赐婚|着礼部拟旨|下旨赐婚|指婚下嫁|颁旨赐婚|特将.{0,8}赐婚|许配给|许配与|做你王家.{0,8}平妻|进你王府)/.test(repS);
+      const emperorAgreed = !emperorRefused && (emperorDecreeExplicit || /(?:准奏|准了|朕准|赐婚|指婚|下旨|拟旨|许配|嫁与|驸马|尚主|良缘|成全|答应|应下)/.test(repS));
+
+      if (emperorPresent && emperorAgreed && (askPrincess || emperorDecreeExplicit)) {
         const ALL_PRINCESSES = [
           { id: 'princess_jianing', label: '嘉宁公主', name: '萧清欢', re: /嘉宁|清欢/ },
           { id: 'princess_zhaoyang', label: '昭阳长公主', name: '萧明月', re: /昭阳|长公主|明月/ },
@@ -982,55 +988,24 @@ export function executeNarrativeTags({
           ? ALL_PRINCESSES
           : ALL_PRINCESSES.filter((p) => p.re.test(sayS) || p.re.test(repS));
         if (targets.length === 0) {
-          // 未指明哪位公主时，默认取第一位尚未入府的公主
           const firstFree = ALL_PRINCESSES.find((p) => wP.actors?.[p.id] && !wP.actors[p.id].household);
           if (firstFree) targets = [firstFree];
         }
-        const marriedNow = [];
-        const chamber = wP.places?.capital_mansion__main ? 'capital_mansion__main' : (wP.places?.wang_mansion__main_room ? 'wang_mansion__main_room' : 'husband_room');
-        for (const tp of targets) {
-          const pr = wP.actors?.[tp.id];
-          if (!pr || pr.dead || pr.household) continue;
-          const resMarry = executeMarriageAlliance(wP, {
-            wifeId: tp.id,
-            status: '平妻',
-            rank: `皇室金枝·${tp.label}（正室平妻）`,
-            chamber,
-            dowry: 2000,
-            day: Number(wP.clock?.day) || 1,
-          });
-          if (resMarry?.ok) {
-            pr.title = `${tp.label}·正室平妻`;
-            pr.royal = true;
-            const decreeName = `《大乾皇帝钦赐·${tp.label}${tp.name}下嫁驸马圣旨》`;
-            if (!itemsOf(wP, 'husband').some((it) => it && String(it.name || '').includes(tp.label) && String(it.name || '').includes('圣旨'))) {
-              addItem(wP, {
-                name: decreeName,
-                kind: '圣旨',
-                holder: 'husband',
-                note: `奉天承运皇帝诏曰：太子太保兼江南水陆提督王甯忠勇冠绝、屡建奇功，特将${tp.label}${tp.name}指婚下嫁，赐白银二千两为皇家妆奁，永结秦晋之好，钦此！`,
-                from: '紫禁城乾清宫·天子萧景隆御笔朱批',
-                day: Number(wP.clock?.day) || 1,
-              });
-            }
-            wP.assets = wP.assets || {};
-            wP.assets.silver = Math.round(((Number(wP.assets.silver) || 0) + 2000) * 100) / 100;
+        const grantRes = grantImperialPrincessMarriage(wP, targets.map((t) => t.id));
+        if (grantRes.ok && grantRes.married.length > 0) {
+          for (const m of grantRes.married) {
             addMemory(wP, {
-              text: `第${wP.clock?.day || 1}日，天子萧景隆颁下御笔赐婚圣旨，将${tp.label}${tp.name}指婚下嫁相公王甯为正室平妻，赐皇家妆奁白银两千两，举国同庆。`,
-              about: ['husband', 'emperor', tp.id],
+              text: `第${wP.clock?.day || 1}日，天子萧景隆颁下御笔赐婚圣旨，将${m.label}${m.name}指婚下嫁相公王甯为正室平妻，赐皇家妆奁白银两千两，举国同庆。`,
+              about: ['husband', 'emperor', m.id],
               visible: 'public',
               kind: 'major',
               day: Number(wP.clock?.day) || 1,
             });
-            marriedNow.push(`${tp.label}·${tp.name}`);
           }
-        }
-        if (marriedNow.length > 0) {
-          wP.flags = wP.flags || {};
-          wP.flags.princessBetrothed = true;
           syncAutoChronicle(wP);
           saveState(dataDir, wP);
-          reply += `\n【赐婚圣旨落地】${marriedNow.join('、')} 赐婚圣旨已入随身行囊！皇家妆奁白银 ${marriedNow.length * 2000} 两入库，正式立籍王府后宫！`;
+          const namesStr = grantRes.married.map((m) => `${m.label}·${m.name}`).join('、');
+          reply += `\n【赐婚圣旨落地】${namesStr} 赐婚圣旨已入随身行囊！皇家妆奁白银 ${grantRes.silverAdded} 两入库，正式立籍王府后宫！`;
         }
       }
     } catch (errPr) { console.warn('[Marriage] 皇室赐婚落账异常:', errPr.message); }

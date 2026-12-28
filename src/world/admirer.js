@@ -107,7 +107,7 @@ const PRESET_ADMIRERS = [
   },
   {
     id: 'admirer_suwanqing',
-    name: '苏晚晴',
+    name: '苏清璃',
     role: '京城翰林院千金',
     gender: 'female',
     age: 21,
@@ -118,7 +118,7 @@ const PRESET_ADMIRERS = [
     admirerType: 'maiden',
     desc: '京师翰林学士苏府千金，明艳动人、落落大方，仰慕太子太保敢与崔党权臣抗衡的孤勇铁骨。',
     letterTitle: '京城翠微茶楼红笺相约',
-    letterText: '【翰林千金·苏晚晴】：（洒金红笺）太保大人尊前：京城闺阁近日皆传大人清肃朝纲、力挽狂澜之风采，晚晴心向往之。今午在京城翠微茶楼二楼临窗处设茗，愿与大人一叙京华风月，盼大人赐光。',
+    letterText: '【翰林千金·苏清璃】：（洒金红笺）太保大人尊前：京城闺阁近日皆传大人清肃朝纲、力挽狂澜之风采，清璃心向往之。今午在京城·翠微茶楼（临窗雅座）设茗，愿与大人一叙京华风月，盼大人赐光。',
   },
   {
     id: 'admirer_peiningshuang',
@@ -127,15 +127,15 @@ const PRESET_ADMIRERS = [
     gender: 'female',
     age: 27,
     city: '京城',
-    location: 'capital_teahouse',
-    home: 'capital_teahouse',
+    location: 'capital_teahouse_west',
+    home: 'capital_teahouse_west',
     marital: 'married',
     spouseName: '林主事（外放察查）',
     admirerType: 'married_lady',
     tier: 'official',
     desc: '京师户部小吏之妻，冷艳高挑、风姿动人。夫君懦弱惧怕崔党常年外派避祸，她独守空闺且暗中握有崔党侵吞度支的旁证，一心想投靠威权赫赫的太子太保。',
-    letterTitle: '翠微茶楼密呈暗账求见',
-    letterText: '【京官少夫人·裴凝霜】：（密折香笺）太保大人亲启：妾身裴凝霜，夫君远调外省，家中反遭崔党爪牙暗中威逼。妾身手头藏有几页崔府钱粮暗单，愿亲手奉与大人，只求大人庇佑妾身周全。今夜翠微茶楼厢房候驾，万望亲临。',
+    letterTitle: '翠微西厢密呈暗账求见',
+    letterText: '【京官少夫人·裴凝霜】：（密折香笺）太保大人亲启：妾身裴凝霜，夫君远调外省，家中反遭崔党爪牙暗中威逼。妾身手头藏有几页崔府钱粮暗单，愿亲手奉与大人，只求大人庇佑妾身周全。此刻独自在京城·翠微茶楼西厢密室候驾，万望亲临。',
   },
   {
     id: 'admirer_linwanqing',
@@ -144,15 +144,15 @@ const PRESET_ADMIRERS = [
     gender: 'female',
     age: 24,
     city: '京城',
-    location: 'capital_teahouse',
-    home: 'capital_teahouse',
+    location: 'capital_xiangyun_pavilion',
+    home: 'capital_xiangyun_pavilion',
     marital: 'married',
     spouseName: '赵老侍郎（年迈卧病）',
     admirerType: 'married_lady',
     tier: 'official',
     desc: '京师礼部老侍郎新纳不久的年轻如夫人，冰肌玉骨、眉眼含春。老夫年逾花甲久病卧榻，她独守空闺寂寞难耐，自宫宴遥见英武挺拔的太子太保后朝思暮想，甘冒大险托心腹丫鬟暗递香笺邀约私会。',
-    letterTitle: '翠微茶楼雅阁暗约私叙',
-    letterText: '【侍郎府二夫人·林婉清】：（熏香粉笺）王太保大人台鉴：妾身林婉清，前日御宴遥见大人风神如玉，归府后竟夜夜难眠。府中老迈冷清，妾身借口出门上香，此刻正在京城翠微茶楼二楼幽阁独酌，大人可愿过来陪妾身说几句体己话？',
+    letterTitle: '香云茶轩幽阁暗约私叙',
+    letterText: '【侍郎府二夫人·林婉清】：（熏香粉笺）王太保大人台鉴：妾身林婉清，前日御宴遥见大人风神如玉，归府后竟夜夜难眠。府中老迈冷清，妾身借口出门上香，此刻正在京城·香云茶轩（二楼幽阁）独酌，大人可愿过来陪妾身说几句体己话？',
   },
   {
     id: 'admirer_songzhilan',
@@ -325,20 +325,45 @@ export function ensureElegantLadyVenues(world) {
     },
     capital_teahouse: {
       id: 'capital_teahouse',
-      name: '京城·翠微茶楼',
+      name: '京城·翠微茶楼（临窗雅座）',
       city: '京城',
       kind: '茶楼',
       use: 'shop_floor',
       access: 'public_shop',
+      public: true,
+      exits: ['capital_street', 'capital_teahouse_west'],
+      desc: '京师正阳门外最风雅的二层清茶楼临窗雅座，竹帘垂影、琴声暗度，翰林院千金苏清璃独坐品茗候客。',
+    },
+    capital_teahouse_west: {
+      id: 'capital_teahouse_west',
+      name: '京城·翠微茶楼西厢密室',
+      city: '京城',
+      kind: '茶楼雅室',
+      use: 'private_room',
+      access: 'public_shop',
+      public: true,
+      exits: ['capital_teahouse', 'capital_street'],
+      desc: '翠微茶楼西翼独立清静厢房，隔音严密、檀香袅袅，京官少夫人裴凝霜独候密呈暗账之处。',
+    },
+    capital_xiangyun_pavilion: {
+      id: 'capital_xiangyun_pavilion',
+      name: '京城·香云茶轩（二楼幽阁）',
+      city: '京城',
+      kind: '茶轩幽阁',
+      use: 'private_room',
+      access: 'public_shop',
+      public: true,
       exits: ['capital_street'],
-      desc: '京师正阳门外最风雅的二层清茶楼，竹帘垂影、琴声暗度，京城世家小姐与官眷私会品茗之胜地。',
+      desc: '京城东市静谧雅致的二层茶轩幽阁，珠帘半卷、暖香微醺，侍郎府年轻二夫人林婉清常借上香之名独酌幽会。',
     },
   };
   for (const [id, pl] of Object.entries(venues)) {
     if (!world.places[id]) {
       world.places[id] = { ...pl, public: true };
-    } else if (!world.places[id].owner && !world.places[id].public) {
-      world.places[id].public = true;
+    } else {
+      world.places[id].name = pl.name;
+      world.places[id].desc = pl.desc;
+      if (!world.places[id].owner && !world.places[id].public) world.places[id].public = true;
     }
   }
 }
@@ -473,17 +498,18 @@ export function purifyWorldBeauties(world) {
       addedAdmirers++;
     } else {
       const cur = world.actors[spec.id];
-      // 若为京城红颜且未入临江王府，之前被旧 state.js 误把 home/location 重定向到临江 tea_house，自愈归回京城翠微茶楼
+      // 若为京城红颜且未入临江王府，归位各自独立雅室（不再全挤同一间翠微茶楼或临江茶坊）
       if (spec.city === '京城' && !cur.household && world.places[spec.location]) {
-        if (cur.home === 'tea_house' || cur.home === 'street' || !world.places[cur.home]) {
+        const wrongPlaces = new Set(['tea_house', 'street', 'capital_teahouse']);
+        if (cur.home !== spec.location && (wrongPlaces.has(cur.home) || !world.places[cur.home])) {
           cur.home = spec.location;
         }
-        if (cur.location === 'tea_house' || cur.location === 'street' || !world.places[cur.location]) {
+        if (cur.location !== spec.location && (wrongPlaces.has(cur.location) || !world.places[cur.location])) {
           cur.location = spec.location;
           relocated++;
         }
         cur.city = '京城';
-        if (Array.isArray(cur.schedule) && cur.schedule.some((s) => s?.place === 'tea_house' || s?.place === 'street')) {
+        if (Array.isArray(cur.schedule) && cur.schedule.some((s) => s?.place !== spec.location)) {
           cur.schedule = [
             { at: 9, do: '在雅室品茗抚琴理妆', place: spec.location },
             { at: 15, do: '在轩窗临风远眺，暗盼提督身影', place: spec.location },
@@ -591,13 +617,36 @@ export function pickProactiveAdmirerLetter(world, { forceAnyCity = false, prefer
   world.flags.admirerRound = idx + 1;
   const placeDisplay = world.places?.[targetLoc]?.name || spec.location;
 
+  // 姓名与地点动态对齐世界活数据：绝不让改名后的角色还发旧名字信件导致「对不上号」
+  const liveName = String(actor.name || spec.name);
+  const liveRole = String(actor.role || spec.role || '红颜');
+  let finalText = String(spec.letterText || '');
+  if (spec.name && liveName && spec.name !== liveName) {
+    const oldShort = spec.name.length > 2 ? spec.name.slice(-2) : spec.name;
+    const newShort = liveName.length > 2 ? liveName.slice(-2) : liveName;
+    finalText = finalText.replaceAll(spec.name, liveName).replaceAll(oldShort, newShort);
+  }
+  // 同步记录赴约邀约事实到角色身上，保证相公进门一问「叫我来作甚」她立刻对得上号、绝不失忆
+  actor.pendingInvite = {
+    placeId: targetLoc,
+    placeName: placeDisplay,
+    text: finalText.slice(0, 180),
+    day: Number(world.clock?.day) || 1,
+    at: Date.now(),
+  };
+  actor.activity = {
+    text: `已发香笺密信在${placeDisplay}独候相公赴约`,
+    at: Number(world.clock?.hour) || 12,
+    day: Number(world.clock?.day) || 1,
+  };
+
   return {
-    speaker: `${spec.role}·${spec.name}`,
+    speaker: `${liveRole}·${liveName}`,
     actorId: spec.id,
-    actorName: spec.name,
+    actorName: liveName,
     isRoyal: Boolean(spec.isRoyal),
     reason: spec.admirerType || 'admirer_letter',
-    text: spec.letterText,
+    text: finalText,
     place: placeDisplay,
     placeId: targetLoc,
     isLetter: true,

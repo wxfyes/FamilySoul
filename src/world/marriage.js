@@ -522,10 +522,16 @@ export function executeMarriageAlliance(world, {
     p.relations.husband.trust = Math.max(Number(p.relations.husband.trust) || 0, 80);
   }
 
-  // 8. 官押大红婚书通用自动生成入相公随身行囊
-  const certName = formalStatus === '平妻'
-    ? `《大乾临江府正三品知府千金${girlName}并嫡平妻婚书》`
-    : `《大乾临江府衙朱印·${girlName}${formalStatus}婚书》`;
+  // 8. 官押大红婚书通用自动生成入相公随身行囊（按真实身份分类命名，绝不把皇室公主写成临江知府千金！）
+  const isPrincessWife = String(girlId).startsWith('princess_') || Boolean(girl.royal) || /公主|郡主/.test(String(girl.role || girl.title || ''));
+  const isYangCaierWife = girlId === 'yangzhenhua' || girlName === '杨采儿';
+  const certName = isPrincessWife
+    ? `《大乾天子御批·${girlName}公主下嫁并嫡平妻金册婚书》`
+    : (isYangCaierWife
+      ? `《大乾临江府正三品知府千金${girlName}并嫡平妻婚书》`
+      : (formalStatus === '平妻'
+        ? `《大乾官押红帖·${girlName}并嫡平妻婚书》`
+        : `《大乾临江府衙朱印·${girlName}${formalStatus}婚书》`));
 
   const existingCert = itemsOf(world, 'husband').find((it) => it && (it.name === certName || String(it.name).includes(`${girlName}`) && String(it.name).includes('婚书')));
   if (!existingCert) {
@@ -566,6 +572,66 @@ export function executeMarriageAlliance(world, {
     certName,
     line: `（两府官押齐备，吉日良辰，${girlName}已明媒正娶迎入王府东厢暖阁为${formalRank}，《${certName}》已稳妥存入您的随身行囊！）`,
   };
+}
+
+/**
+ * 单一权威皇室公主赐婚尚主落户引擎（供对话天道自动触发与管理补录共用，杜绝重复代码）
+ * 自动完成：立籍王府正室平妻 + 颁下赐婚圣旨入囊 + 皇家妆奁 2000 两入库
+ */
+export function grantImperialPrincessMarriage(world, princessIds = []) {
+  if (!world || !Array.isArray(princessIds) || princessIds.length === 0) {
+    return { ok: false, married: [], silverAdded: 0 };
+  }
+  const PRINCESS_META = {
+    princess_jianing: { id: 'princess_jianing', label: '嘉宁公主', name: '萧清欢' },
+    princess_zhaoyang: { id: 'princess_zhaoyang', label: '昭阳长公主', name: '萧明月' },
+    princess_yongning: { id: 'princess_yongning', label: '永宁公主', name: '萧念瑶' },
+    princess_anle: { id: 'princess_anle', label: '安乐公主', name: '萧晚棠' },
+  };
+  const chamber = world.places?.capital_mansion__main
+    ? 'capital_mansion__main'
+    : (world.places?.wang_mansion__main_room ? 'wang_mansion__main_room' : 'husband_room');
+  const day = Number(world.clock?.day) || 1;
+  const married = [];
+
+  for (const pid of princessIds) {
+    const meta = PRINCESS_META[pid];
+    const pr = world.actors?.[pid];
+    if (!meta || !pr || pr.dead || pr.household) continue;
+
+    const resMarry = executeMarriageAlliance(world, {
+      wifeId: pid,
+      rank: `皇室金枝·${meta.label}（正室平妻）`,
+      chamber,
+      dowry: 2000,
+      day,
+    });
+    if (resMarry?.ok) {
+      pr.title = `${meta.label}·正室平妻`;
+      pr.royal = true;
+      const decreeName = `《大乾皇帝钦赐·${meta.label}${meta.name}下嫁驸马圣旨》`;
+      if (!itemsOf(world, 'husband').some((it) => it && String(it.name || '').includes(meta.label) && String(it.name || '').includes('圣旨'))) {
+        addItem(world, {
+          name: decreeName,
+          kind: '圣旨',
+          holder: 'husband',
+          note: `奉天承运皇帝诏曰：太子太保兼江南水陆提督王甯忠勇冠绝、屡建奇功，特将${meta.label}${meta.name}指婚下嫁为正室平妻，赐白银二千两为皇家妆奁，永结秦晋之好，钦此！`,
+          from: '紫禁城乾清宫·天子萧景隆御笔朱批',
+          day,
+        });
+      }
+      world.assets = world.assets || {};
+      world.assets.silver = Math.round(((Number(world.assets.silver) || 0) + 2000) * 100) / 100;
+      married.push({ id: pid, label: meta.label, name: meta.name, decreeName });
+    }
+  }
+
+  if (married.length > 0) {
+    world.flags = world.flags || {};
+    world.flags.princessBetrothed = true;
+  }
+
+  return { ok: married.length > 0, married, silverAdded: married.length * 2000 };
 }
 
 /**
