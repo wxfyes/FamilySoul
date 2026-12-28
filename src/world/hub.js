@@ -12,7 +12,7 @@
 import { isSameLocation } from './position.js';
 import { formatPregnancy } from './pregnancy.js';
 import { computeFiscalProjection } from './treasury-reform.js';
-import { calculateDailyIncome, isPropertyOperational } from './properties.js';
+import { getPropertyNominalIncome, isPropertyOperational } from './properties.js';
 
 function cleanPlaceShort(name = '', stripPrefix = '') {
   let s = String(name || '').trim();
@@ -337,7 +337,12 @@ export function buildWorldHub(world, actorId = 'husband') {
     fiscalLabel = fp?.verdict?.label || fiscalLabel;
   } catch { /* 忽略 */ }
   const props = Array.isArray(world.assets?.properties) ? world.assets.properties : [];
-  const dailyIncome = props.reduce((sum, p) => sum + (isPropertyOperational(p) ? calculateDailyIncome(world, p) : 0), 0);
+  const dailyIncome = props.reduce((sum, p) => {
+    if (!isPropertyOperational(p)) return sum;
+    const base = getPropertyNominalIncome(p);
+    const cur = Number(p.incomePerDay) || 0;
+    return sum + (cur > 0 && cur <= base * 2.5 ? cur : base);
+  }, 0);
   leads.push({
     id: 'lead_business',
     category: 'business',

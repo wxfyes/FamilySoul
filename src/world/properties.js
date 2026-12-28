@@ -82,12 +82,29 @@ export function getPropertyNominalIncome(prop) {
   if (/王记粮铺/.test(nm)) {
     return 4.0;
   }
+  if (/四海钱庄/.test(nm)) {
+    return 1200.0; // 京淮钱庄总号，日息丰厚而合乎史实
+  }
+  if (/王记当铺/.test(nm)) {
+    return 800.0; // 临江大当铺，典当周转稳健
+  }
+  if (/码头三处堆栈|三处堆栈/.test(nm)) {
+    return 600.0; // 两淮漕运三联大货栈，仓租脚费稳定
+  }
 
-  // 2. 泛化保底：已有核定收入或按购入本金的 5% 估算，最低不低于 1.5 两
-  const cur = Number(prop.incomePerDay) || 0;
+  // 2. 泛化保底：严格按初始本金 costSilver 或既有合法 baseIncome 核定，
+  //    严禁将浮动结算后的 prop.incomePerDay 反写回基准（否则形成 marketFactor^N 指数复利爆炸！）
+  //    单处产业额定基准日入严格封顶在 5,000 两/日（大乾权臣全部产业合计几千至数万两/日，合乎史实）
+  const MAX_NOMINAL_DAILY = 5000;
   const cost = Number(prop.costSilver) || 0;
-  const base = Number(prop.baseIncome) || 0;
-  return Math.max(cur, base, Math.round(cost * 0.05 * 10) / 10, 1.5);
+  const rawBase = Number(prop.baseIncome) || 0;
+  const saneBase = rawBase > 0 && rawBase <= MAX_NOMINAL_DAILY ? rawBase : 0;
+  const fromCost = cost > 0 ? Math.min(MAX_NOMINAL_DAILY, Math.round(cost * 0.05 * 10) / 10) : 0;
+  // 若旧档无 costSilver 且无 baseIncome，按历史合法范围内 incomePerDay 兜底，但绝不采信已爆表的天文数字
+  const cur = Number(prop.incomePerDay) || 0;
+  const saneCur = cur > 0 && cur <= MAX_NOMINAL_DAILY ? cur : 0;
+  const chosen = saneBase || fromCost || saneCur || 1.5;
+  return Math.min(MAX_NOMINAL_DAILY, Math.max(chosen, 1.5));
 }
 
 /**
@@ -149,16 +166,25 @@ export function calculateDailyIncome(world, prop) {
   const curDay = Number(world.clock?.day) || 1;
   const daysOpen = prop.openedDay != null ? Math.max(1, curDay - Number(prop.openedDay) + 1) : 1;
 
-  // 基础安全底线：严格遵守相公产业基准（绝不缩水）
+  // 基础安全底线：严格遵守相公产业基准（绝不缩水，亦绝不指数复利爆表）
   const safeBase = getPropertyNominalIncome(prop);
 
-  // 景气系数（以 1.0 为基准微调上下浮动，绝不向下斩断收入）
+  // 本金自愈：若本金尚未初始化，或已被旧版复利 Bug 滚成失真天文数字（超过基准 300 倍），收束回合理规模
+  const maxSaneCapital = Math.max(5000, Math.round(safeBase * 300));
+  if (!(capital > 0) || capital > maxSaneCapital) {
+    const buy = Number(prop.costSilver);
+    capital = (buy > 0 && buy <= maxSaneCapital) ? buy : Math.max(100, Math.round(safeBase * 80));
+    prop.capital = Math.round(capital * 100) / 100;
+  }
+
+  // 景气系数（以 1.0 为基准微调上下浮动，封顶 1.85 倍，绝不无限放大）
   let marketFactor = 1.0;
   marketFactor *= 0.85 + Math.min(0.3, (price / 100) * 0.15);
   marketFactor *= 1 - Math.min(0.1, unrest / 500);
   marketFactor *= 0.95 + Math.min(0.2, trust / 300);
   if (staffCount > 0) marketFactor *= 1 + Math.min(0.25, staffCount * 0.05);
   marketFactor *= 1 + Math.min(0.15, (daysOpen - 1) * 0.005);
+  marketFactor = Math.min(1.85, Math.max(1.0, marketFactor));
 
   delete prop.todayHighlight;
   let eventBonus = 0;
@@ -221,14 +247,18 @@ export function calculateDailyIncome(world, prop) {
     }
   } catch { /* 忽略 */ }
 
+  const maxGain = Math.round(safeBase * 2.5 * 100) / 100;
   let gain = Math.round((Math.max(safeBase * marketFactor, safeBase) + eventBonus) * 100) / 100;
   if (gain < safeBase) gain = safeBase;
+  if (gain > maxGain) gain = maxGain;
 
   const reinvest = isPropertyOperational(prop) ? 0.25 : 0;
-  if (reinvest > 0) prop.capital = Math.round((capital + gain * reinvest) * 100) / 100;
+  if (reinvest > 0) {
+    prop.capital = Math.min(maxSaneCapital, Math.round((capital + gain * reinvest) * 100) / 100);
+  }
 
-  // 核心铁律：只增不减
-  prop.incomePerDay = Math.round(Math.max(Number(prop.incomePerDay) || 0, safeBase, gain) * 100) / 100;
+  // 当日收益独立落账，不与历史峰值做滚雪球叠乘；同时锚定不可变额定基准 baseIncome
+  prop.incomePerDay = gain;
   prop.baseIncome = safeBase;
   return gain;
 }
