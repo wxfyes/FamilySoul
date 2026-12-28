@@ -17,7 +17,7 @@ import { buildStateSummary } from '../world/summarize.js';
 import { loadState, saveState } from '../world/state.js';
 import { parseWorldTags, applyWorldTags, recordReceipt, markReceiptHit } from '../world/dispatch.js';
 import { prepareRitual, enforceRitualAnswer } from '../world/ritual.js';
-import { evaluateBedIntent, resolveBedPartner, buildBedChamberPrompt, isBedPartnerReady, settleConsummation } from '../world/bedchamber.js';
+import { evaluateBedIntent, resolveBedPartner, buildBedChamberPrompt, isBedPartnerReady, settleConsummation, detectConsummationFromNarrative } from '../world/bedchamber.js';
 import { ensurePresence } from '../world/scene.js';
 import { applySummon } from '../world/summon.js';
 import { auditReply } from '../world/audit.js';
@@ -1272,6 +1272,34 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
       });
     } catch {
       /* 忽略 */
+    }
+
+    // 剧情事后床笫落账闭环：若相公靠自然调情拿下佳人（未打暗号），且回复正文已现披衣/破身/承欢既成事实，统一走 settleConsummation 幂等落账
+    if (!svc._viewerActorId || svc._viewerActorId === 'husband') {
+      try {
+        if (detectConsummationFromNarrative(say, reply)) {
+          const wCons = loadState(svc.dataDir);
+          const selfC = wCons.actors?.husband;
+          const partnerC = resolveBedPartner(wCons, 'husband', say);
+          const curPlC = wCons.places?.[selfC?.location];
+          const isPublicHallC = /(码头|大街|官道|大堂|公堂|衙门|集市|书院|牢)/.test(String(curPlC?.name || ''));
+          if (partnerC && partnerC.gender === 'female' && !isPublicHallC && isBedPartnerReady(selfC, partnerC, false)) {
+            const sr = settleConsummation(wCons, partnerC.id, {
+              viewerId: 'husband',
+              reason: '剧情承欢自动落账',
+              allowPregnancy: true,
+              boostRelations: true,
+              requireSameLocation: true,
+            });
+            if (sr.ok) {
+              saveState(svc.dataDir, wCons);
+              console.log(`[BedChamber] 剧情事后权威落账：${sr.name}（首次=${sr.firstTime}, 冷却内=${sr.withinCooldown}）`);
+            }
+          }
+        }
+      } catch (eCons) {
+        console.warn('[BedChamber] 事后落账异常:', eCons.message);
+      }
     }
 
     // 真人扮演世界人物：整块重写——模型出「【说话人】台词」，引擎逐段校验
