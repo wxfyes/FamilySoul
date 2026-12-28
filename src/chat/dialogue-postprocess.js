@@ -409,13 +409,22 @@ export async function extractReceipt({
     } catch {
       props = '（无）';
     }
+    let curPlaceName = '';
+    let curCity = '临江府';
+    let royalSummary = '';
     try {
-      const w0 = loadState(dataDir);
-      roster = Object.values(w0.actors || {})
-        .filter((a) => a?.name && a.kind !== 'human')
-        .map((a) => `${a.name}(${a.id})`)
-        .slice(0, 12)
-        .join('、');
+      const w0a = w0 || loadState(dataDir);
+      const myLoc = (viewerActorId ? w0a.actors?.[viewerActorId] : w0a.actors?.husband)?.location || '';
+      curPlaceName = w0a.places?.[myLoc]?.name || '';
+      curCity = w0a.places?.[myLoc]?.city || (/^(palace_|capital_)/.test(myLoc) ? '京城' : '临江府');
+      const hereRoster = Object.values(w0a.actors || {})
+        .filter((a) => a && !a.dead && a.name && a.kind !== 'human' && (a.location === myLoc || a.household || a.royal))
+        .slice(0, 26)
+        .map((a) => `${a.name}(${a.id}${a.role ? ',' + a.role : ''})`);
+      roster = hereRoster.join('、');
+      const hasDowager = Object.values(w0a.actors || {}).some((a) => a && !a.dead && /皇太后|太后/.test(`${a.role || ''} ${a.title || ''} ${a.name || ''}`));
+      const hasPalaceMomo = Object.values(w0a.actors || {}).some((a) => a && !a.dead && /慈宁宫|太后/.test(`${a.role || ''} ${a.desc || ''}`) && /嬷嬷/.test(`${a.name || ''} ${a.role || ''}`));
+      royalSummary = `太后已入世=${hasDowager ? '是' : '否'}，慈宁宫掌事嬷嬷已入世=${hasPalaceMomo ? '是' : '否'}`;
     } catch {
       roster = '';
     }
@@ -423,14 +432,15 @@ export async function extractReceipt({
     // 🛡️ 绝对静态前缀缓存设计：固定规则全部放 system（100% 命中 DeepSeek 1折缓存），
     // 动态的「在场人物 / 产业清单 / 当前说话人」全部放 user 消息，彻底消灭 0 缓存全价计费！
     const system = [
-      '你是世界账本记账员。根据对话判断有没有改变世界，只输出回执行，不要解释、不要写台词；没变化只输出 [[world:none]]。',
+      '你是世界账本记账员兼【天道自主创世官】。根据对话判断世界变化，只输出回执行，不要解释、不要写台词；没变化只输出 [[world:none]]。',
       '常用格式：',
       '- 关系：[[world:relation who=waner field=trust delta=+3]]（field 限 trust/desire/fear/grievance；赔罪哄人缓和记 grievance -6，撑腰维护记 trust +3 且 desire +2，动情暧昧记 desire +4~+8）',
       '- 银两进账：[[world:asset delta=+50 reason="客商定金"]]（仅限大单定金/货款进账且相公批复同意；严禁输出 spend 或负数 asset 静默扣银！）',
       '- 借还免债：[[world:loan to=liuwenxia amount=20 due=第40日]] / [[world:repay who=liuwenxia amount=20]] / [[world:forgive who=liuwenxia]]',
       '- 承诺/记忆/线索：[[world:promise due=世界日+天数 text="x"]] / [[world:remember text="值得记一辈子的事"]] / [[world:clue text="线索"]] / [[world:faction id=yamen delta=+5]]',
       '- 产业/雇人：[[world:income id=canal_restaurant set=18 status="已开张"]] / [[world:property name="城南布庄" set=10 status="已开张"]] / [[world:hire property="运河码头三层大酒楼" count=3]]',
-      '- 人物/有孕/人际：[[world:spawn name="柳三娘" role="挑担卖花的" place="street"]]（仅剧情真出现且账本无此人时造，2-3字百家姓真实名，严禁句子/动词起名）/ [[world:pregnant who=id]]（谁说自己有孕记谁，严禁张冠李戴）/ [[world:bond a=aji b=wangpo type=母子 score=40]]',
+      '- 【自主创世造人造景】：[[world:spawn name="周氏" title="皇太后" role="大乾圣母皇太后" gender="female" age=48 city="京城" place="紫禁城·慈宁宫（太后寝宫）" goals="稳固后宫礼法" secret="受人挑拨猜忌武臣"]] 或 [[world:spawn name="容嬷嬷" role="慈宁宫掌事老嬷嬷" gender="female" age=56 city="京城" place="紫禁城·慈宁宫（太后寝宫）" bondTo="empress_dowager" bondType="主仆" secret="暗中收受相党银钱向太后递话"]]；规则：只要对话里出现或推进了账本里尚无实体的关键剧情人物（如太后、告黑状的老嬷嬷、新冒出的御史/刺客/世家千金/商帮/太监），即使台词没报全名，你也必须主动赋予正经百家姓古风真名、身份、正确城市与专属宫殿/府邸（可造新地名，引擎自动落户），严禁漏造让人物只活在嘴上！但严禁把代词/动词残片（如宫人拿/江南百/杨大人）或已存在人物重复造人。',
+      '- 有孕/人际：[[world:pregnant who=id]]（谁说自己有孕记谁，严禁张冠李戴）/ [[world:bond a=aji b=wangpo type=母子 score=40]]',
       '- 军政外交：[[world:troops field=guards delta=10]] / [[world:infra name=granary delta=1]] / [[world:siege city="临江府"]] / [[world:diplomacy to=beidi action=pay]] / [[world:ally a=husband b=liuwenxia]]',
       '- 人物跨建筑位移记 [[world:move who=id to=地点]]（严禁把门口/屋里等微动作记为 move）；杀天子先写 [[world:kill who=emperor]] 示警。',
     ].join('\n');
@@ -438,7 +448,7 @@ export async function extractReceipt({
     const speakerLabel = viewerActorId ? `${curSpeaker}说` : '相公说';
     const replyLabel = viewerActorId ? '对方回' : '她回';
     const dynamicCtx = [
-      `【当前账本】在场人物：${roster || '无'}；产业：${props}`,
+      `【当前账本】所在：${curPlaceName || '未知'}（${curCity}）；${royalSummary}；关键人物：${roster || '无'}；产业：${props}`,
       viewerActorId ? `【当前玩家】${curSpeaker}（id=${viewerActorId}，其称有孕只记给自己）` : '',
       `${speakerLabel}：${userText}`,
       `${replyLabel}：${replyText}`,
@@ -447,7 +457,7 @@ export async function extractReceipt({
     const res = await llmClient.complete({
       system,
       messages: [{ role: 'user', content: dynamicCtx }],
-      maxTokens: 150,
+      maxTokens: 260,
       temperature: 0.2,
     });
     // 将记账员实际 token 消耗也记入成本统计，让面板与真实账单透明一致

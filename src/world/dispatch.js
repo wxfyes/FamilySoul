@@ -260,120 +260,205 @@ export function applyWorldTags(dataDir, ops, opts = {}) {
         });
         applied.push(`承诺:${text.slice(0, 16)}（第${due}日）`);
       } else if (kind === 'spawn') {
-        // 名字体检："收拾啥""是新请的"这种不是名字，一律不造人
-        {
-          // 起名规范：姓（百家姓常见）+ 名/称呼，2–3 字；不合规就按身份给个正经名字
-          const SURNAMES = '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳酆鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常乐于时傅皮卞齐康伍余元卜顾孟平黄和穆萧尹姚邵湛汪祁毛禹狄米贝明臧计伏成戴谈宋茅庞熊纪舒屈项祝董梁杜阮蓝闵席季麻强贾路娄危江童颜郭梅盛林刁钟徐邱骆高夏蔡田樊胡凌霍虞万支柯昝管卢莫经房裘缪干解应宗丁宣贲邓郁单杭洪包诸左石崔吉钮龚程嵇邢滑裴陆荣翁荀羊於惠甄曲家封芮羿储靳汲邴糜松井段富巫乌焦巴弓牧隗山谷车侯宓蓬全郗班仰秋仲伊宫宁仇栾暴甘钭厉戎祖武符刘景詹束龙叶幸司韶郜黎蓟薄印宿白怀蒲邰从鄂索咸籍赖卓蔺屠蒙池乔阴郁胥能苍双闻莘党翟谭贡劳逄姬申扶堵冉宰郦雍却璩桑桂濮牛寿通边扈燕冀郏浦尚农温别庄晏柴瞿阎充慕连茹习宦艾鱼容向古易慎戈廖庾终暨居衡步都耿满弘匡国文寇广禄阙东欧殳沃利蔚越夔隆师巩厍聂晁勾敖融冷訾辛阚那简饶空曾毋沙乜养鞠须丰巢关蒯相查后荆红游竺权逯盖益桓公';
-          const ROLE_SUFFIX = [
-            { re: /掌柜|东家/, suffix: '掌柜' },
-            { re: /郎中|大夫|医/, suffix: '郎中' },
-            { re: /婆|妇/, suffix: '婆' },
-            { re: /娘|姑|女/, suffix: '娘' },
-            { re: /先生|夫子|教书/, suffix: '先生' },
-            { re: /伙计|小厮|跑堂|丫头|丫鬟|仆/, given: ['春', '桃', '杏', '莲', '福', '安', '喜'] },
-            { re: /吏|书办|差役|衙役/, suffix: '书办' },
-          ];
-          let nm = String(args.name || '').trim();
-          const bad = /[啥什谁哪怎吗呢吧啊哦呀]|什么|怎么|干嘛|这个|那个|一个|一下|收拾|拾掇|妾身|奴婢|相公|娘子|大娘子|老奴|小人|贫道|我们|你们|他们|自己/;
-          const verbHead = /^(收拾|拾掇|打量|伺候|回话|禀报|应声|起身|退下|领着|跟着|出来|进去|过来|上来|去|来|说|做|想|看)/;
-          const looksLikeName = nm && nm.length >= 2 && nm.length <= 3 && !bad.test(nm) && !verbHead.test(nm) && SURNAMES.includes(nm[0]);
-          if (!looksLikeName) {
-            // 严禁胡乱造人：名字不规范或包含代词自称，直接放弃，绝不再随机拼姓造假人
-            applied.push(`忽略非人名造人:「${nm}」`);
-            continue;
-          }
-        }
+        // 单一权威天道自主创世入口：人 + 地 + 城 + 归属 + 羁绊一体化落户
+        const SURNAMES = '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳酆鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常乐于时傅皮卞齐康伍余元卜顾孟平黄和穆萧尹姚邵湛汪祁毛禹狄米贝明臧计伏成戴谈宋茅庞熊纪舒屈项祝董梁杜阮蓝闵席季麻强贾路娄危江童颜郭梅盛林刁钟徐邱骆高夏蔡田樊胡凌霍虞万支柯昝管卢莫经房裘缪干解应宗丁宣贲邓郁单杭洪包诸左石崔吉钮龚程嵇邢滑裴陆荣翁荀羊於惠甄曲家封芮羿储靳汲邴糜松井段富巫乌焦巴弓牧隗山谷车侯宓蓬全郗班仰秋仲伊宫宁仇栾暴甘钭厉戎祖武符刘景詹束龙叶幸司韶郜黎蓟薄印宿白怀蒲邰从鄂索咸籍赖卓蔺屠蒙池乔阴郁胥能苍双闻莘党翟谭贡劳逄姬申扶堵冉宰郦雍却璩桑桂濮牛寿通边扈燕冀郏浦尚农温别庄晏柴瞿阎充慕连茹习宦艾鱼容向古易慎戈廖庾终暨居衡步都耿满弘匡国文寇广禄阙东欧殳沃利蔚越夔隆师巩厍聂晁勾敖融冷訾辛阚那简饶空曾毋沙乜养鞠须丰巢关蒯相查后荆红游竺权逯盖益桓公';
         let name = String(args.name || '').trim();
-        if (!name) continue;
-        // 名字不能像一句话（"先去请个""是新请的"这种）
-        const looksLikeSentence = /(的|了|是|请|个|去|来|叫|新|这|那|把|被|给|要|得|着|过|您|你|我|他|她)/.test(name) || name.length > 4;
-        if (looksLikeSentence) {
-          const roleWord = String(args.role || '').trim();
-          name = roleWord && roleWord.length <= 4 && !/的|了|是/.test(roleWord) ? roleWord : '城中人';
+        const roleStr = String(args.role || '城中人').trim();
+        const titleStr = String(args.title || '').trim();
+
+        const badWord = /[啥什谁哪怎吗呢吧啊哦呀]|什么|怎么|干嘛|这个|那个|一个|一下|收拾|拾掇|妾身|奴婢|相公|娘子|大娘子|老奴|小人|贫道|我们|你们|他们|自己|大人$|娘娘$|宫人|百姓/;
+        const verbHead = /^(收拾|拾掇|打量|伺候|回话|禀报|应声|起身|退下|领着|跟着|出来|进去|过来|上来|去|来|说|做|想|看|叫|让|令|派)/;
+        const verbTail = /(拿|取|走|来|去|说|看|做|吃|喝|打|杀|办|找|给|放|带|送|照|百)$/;
+        const looksLikeSentence = /(的|了|是|请|个|去|来|叫|新|这|那|把|被|给|要|得|着|过|您|你|我|他|她)/.test(name);
+        const validHonorific = /^[\u4e00-\u9fa5](?:氏|太后|嬷嬷|公公|掌柜|郎中|先生|道长|大师|大人|婆|嫂|叔|伯)$/.test(name) && SURNAMES.includes(name[0]);
+        const looksLikeName = Boolean(
+          name
+          && /^[\u4e00-\u9fa5]{2,4}$/.test(name)
+          && !badWord.test(name)
+          && !verbHead.test(name)
+          && !verbTail.test(name)
+          && !looksLikeSentence
+          && (validHonorific || SURNAMES.includes(name[0])),
+        );
+        if (!looksLikeName) {
+          applied.push(`忽略非人名造人:「${name}」`);
+          continue;
         }
+
         const idx = buildIndex(world);
-        if (idx.has(name)) continue;
-        // 同一个人别再长一遍：名字互相包含（陈郎中 / 郎中）也算重复
+        if (idx.has(name)) {
+          applied.push(`已有此人:${name}`);
+          continue;
+        }
+        // 同一个人别再长一遍（含称号/核心角色防重复，如已有皇太后则不再造第二个皇太后）
+        const isUniqueImperialTitle = /皇太后|太后/.test(`${roleStr} ${titleStr}`);
         const similar = Object.values(world.actors || {}).find((a) => {
-          const an = String(a?.name || '');
-          if (!an) return false;
-          return an.includes(name) || name.includes(an);
+          if (!a || a.dead) return false;
+          const an = String(a.name || '');
+          if (an && (an === name || (an.length >= 2 && name.length >= 2 && (an.includes(name) || name.includes(an))))) return true;
+          if (isUniqueImperialTitle && /皇太后|太后/.test(`${a.role || ''} ${a.title || ''}`)) return true;
+          return false;
         });
         if (similar) {
           applied.push(`已有此人:${similar.name}`);
           continue;
         }
+
         world.flags.npcSeq = (Number(world.flags.npcSeq) || 0) + 1;
-        const id = `npc_${world.flags.npcSeq}`;
+        const isDowager = /皇太后|太后/.test(`${roleStr} ${titleStr}`);
+        const id = isDowager && !world.actors?.empress_dowager ? 'empress_dowager' : `npc_${world.flags.npcSeq}`;
+
+        // 智能城市判定：优先显式 city，其次看 place/role 是否属于京城/紫禁城，再回落相公当前城市
+        const husLoc = world.actors?.husband?.location || '';
+        const husCity = String(world.places?.[husLoc]?.city || (/^(palace_|capital_)/.test(husLoc) ? '京城' : '临江府'));
+        const placeRaw = String(args.place || '').trim();
+        const isPalaceContext = /紫禁城|皇宫|慈宁宫|乾清宫|坤宁宫|尚宫局|司礼监|御花园|太后|嬷嬷|太监|公公|宫女|妃|嫔|皇子|公主|尚书|侍郎|御史|内阁|宗人府/.test(`${placeRaw} ${roleStr} ${titleStr}`);
+        const resolvedCity = String(args.city || '').trim()
+          || (isPalaceContext || /京城|京师/.test(placeRaw) ? '京城' : husCity);
+
+        // 智能落脚与自主造景：若 args.place 为新宫殿/新府邸/新铺面，就在对应城市规范建景，绝不再乱扔去临江青石板长街！
         const assignedLoc = (() => {
-          const asked = resolvePlace(world, args.place);
+          const asked = resolvePlace(world, placeRaw);
           if (asked) return asked;
-          // 按行当给个自己的地方：郎中开药铺、稳婆有家、绣娘有绣坊
-          const r = String(args.role || '');
-          let placeName = '';
-          if (/郎中|大夫|医/.test(r)) placeName = `${name}的药铺`;
-          else if (/稳婆|接生/.test(r)) placeName = `${name}家`;
-          else if (/媒婆|牙婆/.test(r)) placeName = `${name}家`;
-          else if (/绣娘|绣/.test(r)) placeName = `${name}的绣坊`;
-          else if (/仵作|衙役|更夫/.test(r)) return 'yamen';
-          else if (/掌柜|东家/.test(r)) placeName = `${name}的铺子`;
-          else if (/道士|尼姑/.test(r)) placeName = `${name}的道观`;
-          if (!placeName) return 'street';
-          world.flags.placeSeq = (Number(world.flags.placeSeq) || 0) + 1;
-          const pid = `place_${world.flags.placeSeq}`;
-          world.places[pid] = { name: placeName.slice(0, 20), exits: ['street'], owner: id, dynamic: true };
-          return pid;
+
+          // 按身份与显式新地名自动造景（带合法归属 owner/public 与同城联通 exits，确保自检 0 告警）
+          const cleanNewPlace = placeRaw && /^[\u4e00-\u9fa5·（）()]{2,20}$/.test(placeRaw) && !/^(street|yamen|这里|那里|门口|屋里)$/.test(placeRaw)
+            ? placeRaw
+            : '';
+          let newPlaceName = cleanNewPlace;
+          if (!newPlaceName) {
+            if (isDowager) newPlaceName = '紫禁城·慈宁宫（太后寝宫）';
+            else if (/太后.*嬷嬷|慈宁宫.*嬷嬷|掌事.*嬷嬷/.test(roleStr) && world.places?.palace_cining) return 'palace_cining';
+            else if (/太后.*嬷嬷|慈宁宫/.test(roleStr)) newPlaceName = '紫禁城·慈宁宫（太后寝宫）';
+            else if (/太监|公公|宫女|女官|内廷|尚宫/.test(roleStr) && world.places?.palace_neiwufu) return 'palace_neiwufu';
+            else if (/尚书|侍郎|内阁|御史|大学士/.test(roleStr) && world.places?.palace_wenhua) return 'palace_wenhua';
+            else if (/郎中|大夫|医/.test(roleStr)) newPlaceName = `${resolvedCity.replace(/府$/, '')}·${name}医馆`;
+            else if (/稳婆|接生|媒婆|牙婆/.test(roleStr)) newPlaceName = `${resolvedCity.replace(/府$/, '')}·${name}宅`;
+            else if (/绣娘|绣/.test(roleStr)) newPlaceName = `${resolvedCity.replace(/府$/, '')}·${name}绣坊`;
+            else if (/仵作|衙役|更夫/.test(roleStr)) return world.places?.yamen ? 'yamen' : 'street';
+            else if (/掌柜|东家|商贾|富商/.test(roleStr)) newPlaceName = `${resolvedCity.replace(/府$/, '')}·${name}商号`;
+            else if (/道士|尼姑|和尚/.test(roleStr)) newPlaceName = `${resolvedCity.replace(/府$/, '')}·${name}庵观`;
+          }
+
+          if (newPlaceName) {
+            // 若新地点名已存在则直接复用，绝不制造重名地点
+            const existingPid = Object.keys(world.places || {}).find((k) => String(world.places[k]?.name || '').trim() === newPlaceName);
+            if (existingPid) return existingPid;
+
+            const isPalaceNew = /紫禁城|慈宁宫|寿康宫|景阳宫|钟粹宫|景仁宫|坤宁宫|乾清宫|宗人府|内务府/.test(newPlaceName);
+            const pid = /慈宁宫/.test(newPlaceName) && !world.places?.palace_cining
+              ? 'palace_cining'
+              : (() => {
+                world.flags.placeSeq = (Number(world.flags.placeSeq) || 0) + 1;
+                return isPalaceNew ? `palace_dyn_${world.flags.placeSeq}` : `place_${world.flags.placeSeq}`;
+              })();
+
+            const defaultExits = isPalaceNew
+              ? ['palace_garden', 'palace_qianqing'].filter((ex) => world.places?.[ex])
+              : (resolvedCity === '京城'
+                ? ['capital_street'].filter((ex) => world.places?.[ex])
+                : ['street'].filter((ex) => world.places?.[ex]));
+
+            world.places[pid] = {
+              id: pid,
+              name: newPlaceName.slice(0, 24),
+              city: isPalaceNew ? '京城' : resolvedCity,
+              kind: isPalaceNew ? '皇宫殿宇' : '市井居所',
+              use: isPalaceNew ? 'private_room' : 'hall',
+              access: isPalaceNew ? 'family_private' : 'guest_main',
+              owner: isPalaceNew ? 'emperor' : id,
+              exits: defaultExits.length ? defaultExits : ['street'],
+              desc: `${newPlaceName}，${roleStr}${name}常居理务之处。`,
+              dynamic: !isPalaceNew,
+            };
+            // 双向联通御花园或京城大街，让相公随时能从「出门转场」直达
+            const hubId = isPalaceNew ? 'palace_garden' : (resolvedCity === '京城' ? 'capital_street' : 'street');
+            if (world.places?.[hubId] && Array.isArray(world.places[hubId].exits) && !world.places[hubId].exits.includes(pid)) {
+              world.places[hubId].exits.push(pid);
+            }
+            applied.push(`新地点:${newPlaceName}`);
+            return pid;
+          }
+
+          if (resolvedCity === '京城' && world.places?.capital_street) return 'capital_street';
+          return 'street';
         })();
 
-        const assignedHome = assignedLoc !== 'street' && assignedLoc !== 'yamen' ? assignedLoc : 'street';
-
-        const roleStr = String(args.role || '城中人');
-        const resolvedGender = String(args.gender || inferGenderFromIdentity(name, roleStr, 'male'));
+        const assignedHome = assignedLoc;
+        const resolvedGender = String(args.gender || inferGenderFromIdentity(name, `${roleStr} ${titleStr}`, 'male'));
+        const resolvedAge = Number(args.age) > 0
+          ? Number(args.age)
+          : (isDowager ? 48 : inferAgeFromIdentity(name, `${roleStr} ${titleStr}`, resolvedGender, id));
+        const resolvedMarital = isDowager
+          ? 'widowed'
+          : inferMaritalStatus(name, `${roleStr} ${titleStr}`, resolvedAge, resolvedGender);
+        const placeNameNow = world.places?.[assignedLoc]?.name || '京城';
 
         world.actors[id] = {
           id,
           name,
-          origin: 'spawned', // 标记：天道自己长出来的人
+          label: titleStr || (isDowager ? '皇太后' : undefined),
+          title: titleStr || (isDowager ? '圣母皇太后' : undefined),
+          royal: isDowager || /皇室|太后|太妃|郡主|王爷|亲王|皇子|公主/.test(`${roleStr} ${titleStr}`),
+          origin: 'spawned', // 标记：天道自主创世长出来的人
           gender: resolvedGender,
           role: roleStr,
+          city: world.places?.[assignedLoc]?.city || resolvedCity,
           location: assignedLoc,
           home: assignedHome,
-          goals: String(args.goals || '').split(';').map((s) => s.trim()).filter(Boolean),
+          goals: String(args.goals || '').split(/[;；]/).map((s) => s.trim()).filter(Boolean),
           secret: String(args.secret || '').trim() || undefined,
-          age: inferAgeFromIdentity(name, args.role, String(args.gender || ''), id),
-          marital: inferMaritalStatus(name, args.role, inferAgeFromIdentity(name, args.role, String(args.gender || ''), id), String(args.gender || 'male')),
+          desc: String(args.desc || args.secret || `${roleStr}${name}，居于${placeNameNow}。`).slice(0, 120),
+          age: resolvedAge,
+          marital: resolvedMarital,
           money: (() => {
-            // 初来乍到也得有盘缠：按身份给，绝不空腹入世
-            const r = String(args.role || '');
-            if (/客商|掌柜|东家|盐商|富商/.test(r)) return Math.round((8 + Math.random() * 15) * 10) / 10;
-            if (/郎中|教书|相士|捕头|镖头/.test(r)) return Math.round((3 + Math.random() * 5) * 10) / 10;
-            if (/小贩|货郎|绣娘|帮佣|伙计|茶博士/.test(r)) return Math.round((1 + Math.random() * 2) * 10) / 10;
-            if (/流民|乞儿|叫花子/.test(r)) return Math.round(Math.random() * 0.3 * 100) / 100;
+            if (isDowager) return 5000;
+            if (/客商|掌柜|东家|盐商|富商|尚书|侍郎/.test(roleStr)) return Math.round((8 + Math.random() * 15) * 10) / 10;
+            if (/郎中|教书|相士|捕头|镖头|嬷嬷|太监/.test(roleStr)) return Math.round((3 + Math.random() * 5) * 10) / 10;
+            if (/小贩|货郎|绣娘|帮佣|伙计|茶博士/.test(roleStr)) return Math.round((1 + Math.random() * 2) * 10) / 10;
+            if (/流民|乞儿|叫花子/.test(roleStr)) return Math.round(Math.random() * 0.3 * 100) / 100;
             return Math.round((1 + Math.random() * 3) * 10) / 10;
           })(),
           relations: (() => {
-            const rel = { husband: { trust: 50, desire: 30, fear: 0, grievance: 0 } };
+            const rel = { husband: { trust: isDowager ? 45 : 50, desire: 0, fear: 0, grievance: 0 } };
             try {
               const peers = Object.values(world.actors || {}).filter(
                 (a) => a && !a.dead && a.id !== id && (a.location === assignedLoc || a.home === assignedHome),
               );
               if (peers.length) {
                 const peer = peers[Math.floor(Math.random() * peers.length)];
-                rel[peer.id] = { trust: 60, relation: '街坊' };
+                rel[peer.id] = { trust: 60, relation: isPalaceContext ? '同宫' : '街坊' };
                 peer.relations = peer.relations || {};
-                peer.relations[id] = { trust: 60, relation: '街坊' };
+                peer.relations[id] = { trust: 60, relation: isPalaceContext ? '同宫' : '街坊' };
               }
             } catch { /* 忽略 */ }
             return rel;
           })(),
-          intimacy: { level: 1, tone: 0, lastAt: 0, ritual: 'solemn' },
+          intimacy: { level: 0, tone: 0, lastAt: 0, ritual: 'solemn' },
           schedule: [
-            { at: 8, do: `在${world.places?.[assignedLoc]?.name || '铺子'}操持营生`, place: assignedLoc },
-            { at: 12, do: '用饭歇晌', place: assignedLoc },
-            { at: 18, do: '收档打烊', place: assignedHome },
-            { at: 22, do: '安歇歇息', place: assignedHome },
+            { at: 8, do: `在${placeNameNow}理务起居`, place: assignedLoc },
+            { at: 14, do: isPalaceContext && world.places?.palace_garden ? '在御花园散步听风' : `在${placeNameNow}理事`, place: isPalaceContext && world.places?.palace_garden ? 'palace_garden' : assignedLoc },
+            { at: 18, do: `回${placeNameNow}安歇`, place: assignedHome },
           ],
         };
+        // 自动编织皇室/主仆核心羁绊
+        world.bonds = world.bonds || {};
+        if (isDowager && world.actors?.emperor) {
+          world.bonds.emperor = world.bonds.emperor || {};
+          world.bonds[id] = world.bonds[id] || {};
+          world.bonds.emperor[id] = { type: '皇母子', score: 92 };
+          world.bonds[id].emperor = { type: '皇母子', score: 92 };
+        }
+        if (args.bondTo) {
+          const targetBid = resolveActor(world, args.bondTo);
+          if (targetBid && world.actors?.[targetBid]) {
+            world.bonds[id] = world.bonds[id] || {};
+            world.bonds[targetBid] = world.bonds[targetBid] || {};
+            const bType = String(args.bondType || '旧识');
+            world.bonds[id][targetBid] = { type: bType, score: 75 };
+            world.bonds[targetBid][id] = { type: bType, score: 75 };
+          }
+        }
         events.push(
           nextEvent(world, { action: 'spawn', place: world.actors[id].location, payload: { id, name, role: world.actors[id].role }, isPublic: true }),
         );

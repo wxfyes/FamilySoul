@@ -1805,6 +1805,18 @@ export function healDuplicateActors(world) {
     }
     if (ownerFixed > 0) fixes.push(`王府与皇宫房间归属自愈：补齐 ${ownerFixed} 处归属`);
 
+    // 清理旧版低智正则抠字误造的垃圾 spawned NPC（如「杨大人」「石头照」「柳三娘娘」「江南百」「宫人拿」）
+    const junkSpawnRe = /(?:大人|娘娘|宫人拿|江南百|石头照)$/;
+    const purgedJunk = [];
+    for (const [aid, a] of Object.entries(world.actors || {})) {
+      if (!a || a.origin !== 'spawned' || a.household || a.royal || a.spouse === 'husband' || aid === 'husband') continue;
+      if (junkSpawnRe.test(String(a.name || '').trim())) {
+        purgedJunk.push(`${a.name}(${aid})`);
+        delete world.actors[aid];
+      }
+    }
+    if (purgedJunk.length > 0) fixes.push(`清理旧版正则误造垃圾NPC ${purgedJunk.length} 个：${purgedJunk.join('、')}`);
+
     // 最终收口：再次执行重名地点合并（覆盖后段创建的京师王府/紫禁城/雅阁等所有实体，保证全图零重名）
     dedupeWorldPlaces(world, fixes);
   } catch (err) {

@@ -119,43 +119,7 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
       gate,
     });
 
-    try {
-      // 管道第 ⑤ 层：若为位移或开房，且通过门禁，由 applyAction 统一调度结算与自动造景
-      if (false && intent && intent.verb === VERBS.MOVE && intent.target && !gate?.blocked) {
-        const wNow = loadState(svc.dataDir);
-        const isConsensus = Boolean(intent.params?.isConsensus);
-        // 若双方已达成共识，伴侣直接同行；若为相公单方面邀请，伴侣作为受邀者，交由天道裁定意愿 (稍后补齐或留守)
-        const applyRes = applyAction({
-          dataDir: svc.dataDir,
-          world: wNow,
-          intent,
-          verdict: { companionConsented: isConsensus },
-          gate,
-        });
-        if (applyRes.applied) {
-          engineMovedHusband = true;
-          if (isConsensus) {
-            contextHintEarly += `（【双方共识转场】：相公与同行伴侣已欣然移步至【${intent.target}】。本轮以新地点为主场展开。）\n`;
-          } else if (Array.isArray(intent.companions) && intent.companions.length > 0) {
-            const compSt = gate?.companionsStatus || [];
-            const presentComps = compSt.filter((s) => !s.notPresent);
-            const absentComps = compSt.filter((s) => s.notPresent);
-            if (presentComps.length > 0) {
-              const compNames = presentComps.map((s) => s.name).join('、');
-              const reasonsText = presentComps.map((s) => `${s.name}: ${s.reason}`).join('；');
-              contextHintEarly += `（【同行受邀推演指示】：相公单方面提议前往【${intent.target}】，并邀请在场的【${compNames}】同行。\n客观账本事实：${reasonsText}。\n请天道裁定伴侣是否应允同行：\n- 若欣然依偎同行：台词应允或依偎随行（文末回执输出 [[world:companion_consent who=${presentComps[0].id} consent=yes]]）；\n- 若推脱拒绝：必须基于手头差事或心境理由委婉推拉，伴侣留在原地（文末回执输出 [[world:companion_consent who=${presentComps[0].id} consent=no reason="..." ]]）。）\n`;
-            }
-            if (absentComps.length > 0) {
-              contextHintEarly += `（【不在场警示】：【${absentComps.map((s) => s.name).join('、')}】此刻不在身旁，无法同行，相公系独自一人启程。）\n`;
-            }
-          } else {
-            contextHintEarly += `（【独自移步】：相公已移步至【${intent.target}】。本轮以新地点为主场，由现场在场之人开口。）\n`;
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('[Apply] 移步结算异常:', err.message);
-    }
+    // （旧版 if (false) 聊天自动位移死分支已清理：物理位移统一由前端交互抽屉 /api/world/go 驱动）
     try {
       // 若已由 applyAction 唯一结算位移，坚决跳过 applySummon 中的重复位移造景，杜绝双写者
       if (!engineMovedHusband) {
@@ -1674,36 +1638,8 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
       }
     } catch { /* 忽略 */ }
 
-    // 兜底造人：①明确『叫某某』 ②故事里需要某个行当的人（郎中/稳婆/仵作…）
-    try {
-      if (reply) {
-        const wNow2 = loadState(svc.dataDir);
-        const actors2 = Object.values(wNow2.actors || {}).filter(Boolean);
-        const known = new Set(actors2.map((a) => a.name).filter(Boolean));
-        const fresh = [];
-        // ① 叫某某
-        const patName = /(?:叫|名叫|唤作|唤做)\s*([\u4e00-\u9fa5]{2,3})/g;
-        let m2;
-        while ((m2 = patName.exec(String(reply))) !== null) {
-          const nm = m2[1];
-          if (known.has(nm) || /(什么|怎样|如何|谁|哪里|哪儿)/.test(nm)) continue;
-          if (fresh.some((x) => x.name === nm)) continue;
-          fresh.push({ name: nm, role: '城中人' });
-        }
-        // ② 行当的人：故事要用到，世上却没有 → 就地长一个
-        const trades = ['郎中', '大夫', '稳婆', '接生婆', '媒婆', '仵作', '算命先生', '道士', '尼姑', '衙役', '更夫'];
-        for (const t of trades) {
-          if (!String(reply).includes(t)) continue;
-          if (actors2.some((a) => a.name === t || a.role === t)) continue;
-          if (fresh.some((x) => x.role === t)) continue;
-          fresh.push({ name: t, role: t });
-        }
-        if (fresh.length) {
-          applyWorldTags(svc.dataDir, fresh.slice(0, 3).map((f) => ({ kind: 'spawn', args: { name: f.name, role: f.role } })), { selfId: svc._viewerActorId });
-          console.log('[World] 天道造人：' + fresh.slice(0, 3).map((f) => `${f.name}(${f.role})`).join('、'));
-        }
-      }
-    } catch { /* 忽略 */ }
+    // （已废除低智「叫XX」正则抠字造人：此前把「叫宫人拿」「叫江南百」抠成人名污染世界；
+    //   全系统新人物与新宫殿/府邸的自主创世现统一收口至 记账员 extractReceipt → dispatch.js spawn 单一权威入口）
 
     // 不在场的人不许说话：与地点不符的段落一律掐掉
     try {
@@ -1840,52 +1776,8 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
       console.warn('[Scene] 同场投递失败：', err.message);
     }
 
-    // 剧情新人物即时具象化落地（言出法随，天下人物寻访即至，彻底杜绝虚无空头）
-    try {
-      const { autoMaterializeFromDialogue } = await import('../world/dynamic-actor.js');
-      const wDyn = loadState(svc.dataDir);
-      const spawned = autoMaterializeFromDialogue(wDyn, reply);
-      if (spawned && spawned.length > 0) {
-        saveState(svc.dataDir, wDyn);
-        console.log(`[DynamicActor] 本轮对话涌现并具象化 ${spawned.length} 名新角色：${spawned.map((a) => `${a.role}·${a.name}`).join('、')}`);
-      }
-    } catch (eDyn) {
-      console.warn('[DynamicActor] 剧情人物具象化失败：', eDyn.message);
-    }
-
-    // 天道定下一步：她被推进了新的处境，就现生成那句（不写死）
-    try {
-      // 不再在回复链里等这一次模型；改由后台补写（world 自己的推演器会接手）
-      if (false && svc._viewerActorId) {
-        const wArc = loadState(svc.dataDir);
-        const arc = wArc.arcs?.[svc._viewerActorId];
-        if (arc && arc.pendingStep) {
-          const prompt = arcStepPrompt(wArc, svc._viewerActorId);
-          if (prompt) {
-            const gen = await svc.llmClient.complete({
-              system: '你是天道，只输出一句处境描写，不写人物反应，不写结局。',
-              messages: [{ role: 'user', content: prompt }],
-              maxTokens: 120,
-              temperature: 0.9,
-            });
-            const line = String(gen?.text || '').trim().split('\n')[0].slice(0, 60);
-            const w2 = loadState(svc.dataDir);
-            if (line && w2.arcs?.[svc._viewerActorId]) {
-              const a2 = w2.arcs[svc._viewerActorId];
-              a2.lastStep = line;
-              a2.pendingStep = false;
-              a2.log = Array.isArray(a2.log) ? a2.log : [];
-              a2.log.push({ day: w2.clock.day, text: line });
-              if (a2.log.length > 20) a2.log = a2.log.slice(-20);
-              saveState(svc.dataDir, w2);
-              console.log('[Arc] 天道生成下一步：' + line);
-            }
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('[Arc] 生成下一步失败：', err.message);
-    }
+    // （冲突的第二套造人入口 autoMaterializeFromDialogue 与死代码 if (false && svc._viewerActorId) 已清理：
+    //   所有剧情涌现人物与地点统一走 extractReceipt → dispatch.js spawn 单一权威写入口，确保人/地/城/归属/羁绊一致）
 
     // 问进账：数字必须准确，模型没给就由引擎直接报
     try {
