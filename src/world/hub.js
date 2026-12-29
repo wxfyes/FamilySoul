@@ -433,12 +433,22 @@ export function buildWorldHub(world, actorId = 'husband') {
 
   // ── 4. 随场景动态生成的快捷动作胶囊 SceneActions ───────────────
   const sceneActions = [];
+  const inPrisonNow = myLoc === 'capital_prison' || myLoc === 'jail_male';
+  const prisonerHere = inPrisonNow ? hereActors.find((a) => a && a.jailed) : null;
   const hasEmperor = hereActors.some((a) => a.id === 'emperor');
   const hasDowager = hereActors.some((a) => a.id === 'empress_dowager' || /太后/.test(String(a.role || '')));
   const hasPrivateLady = hereActors.some((a) => a.gender === 'female' && (a.household || a.origin === 'admirer' || /^(consort_|empress_|princess_)/.test(a.id) || a.intimacy?.consummated));
   const leadActor = hereActors[0] || null;
 
-  if (hereActors.length === 0) {
+  if (inPrisonNow && prisonerHere) {
+    const pn = prisonerHere.name;
+    sceneActions.push(
+      { label: `🔥 拍案逼供·${pn}`, type: 'say', text: `（惊堂木重重一拍，冷眼俯视跪在血砖上的${pn}）${pn}！进了锦衣卫诏狱还敢存着侥幸？快把幕后指使你的主谋、同党和赃银去向一五一十招出来，本太保尚可留你个全尸！` },
+      { label: '📜 亮证攻心', type: 'say', text: `（将一叠暗账口供摔在${pn}面前）别装蒜了！你的同党早已画押招认，铁证俱在，再嘴硬半句，立刻上大刑夹棍！` },
+      { label: '✍️ 令其画押录供', type: 'say', text: `来人，把${pn}方才亲口说的话逐字录供成状，押他签字画押按红手印，收入本官卷宗！` },
+      { label: '🚶 退堂回府', type: 'go', placeId: placesObj.capital_mansion__main ? 'capital_mansion__main' : 'husband_room' },
+    );
+  } else if (hereActors.length === 0) {
     sceneActions.push(
       { label: '📜 看眼下风声', type: 'open_hub', tab: 1 },
       { label: '🏡 回正房', type: 'go', placeId: myCity === '京城' && placesObj.capital_mansion__main ? 'capital_mansion__main' : 'husband_room' },

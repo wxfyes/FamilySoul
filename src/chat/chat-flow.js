@@ -19,6 +19,7 @@ import { parseWorldTags, applyWorldTags, recordReceipt, markReceiptHit } from '.
 import { prepareRitual, enforceRitualAnswer } from '../world/ritual.js';
 import { evaluateBedIntent, resolveBedPartner, buildBedChamberPrompt, isBedPartnerReady, settleConsummation, detectConsummationFromNarrative } from '../world/bedchamber.js';
 import { fulfillPendingInvite, isInvitePending } from '../world/admirer.js';
+import { detectConfessionFromDialogue, recordPrisonConfession } from '../world/justice.js';
 import { ensurePresence } from '../world/scene.js';
 import { applySummon } from '../world/summon.js';
 import { auditReply } from '../world/audit.js';
@@ -982,7 +983,10 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
         let personaRule = '';
         const tAid = String(tActor.id || '');
         const tRoleStr = String(tActor.role || '');
-        if (tAid === 'emperor') {
+        if (tActor.jailed) {
+          const jCharge = tActor.jailed?.charge || '涉嫌重罪';
+          personaRule = `【${tLabel}】此刻系天牢诏狱在押阶下囚（原${tActor.formerRole || tRoleStr || '犯官'}，押案：「${jCharge}」），正披枷带锁跪于太保公案前受审！面对执掌尚方剑的太子太保王甯，绝不可平辈闲聊，须贴合真实人性：初时或辩解求饶，遭威逼、用刑恐吓或证据攻心则防线崩塌、吐露幕后指使、同党与赃银实情以求活命。`;
+        } else if (tAid === 'emperor') {
           personaRule = `【${tLabel}】乃二十五岁大乾年轻天子萧景隆，自称「朕」。四位公主（长姐昭阳、胞妹嘉宁/安乐/永宁）皆为天子同辈皇姐皇妹（绝非女儿），谈及赐婚均以兄长/陛下口吻言谈。`;
         } else if (tAid.startsWith('princess_') || /公主|郡主/.test(tRoleStr)) {
           const isMarriedToHus = tActor.spouse === 'husband' || Boolean(tActor.household);
@@ -1322,6 +1326,28 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
           if (invDirty) saveState(svc.dataDir, wInv);
         }
       } catch { /* 忽略 */ }
+
+      // 天牢面对面亲审实时录供：相公身处天牢审问在押犯人，只要犯人亲口吐露供词或相公喝令录供/画押，
+      // 立刻将真实对话原话录成《天牢亲审供状》入随身行囊，方便相公随时拍案定罪或呈递御前！
+      try {
+        const wPris = loadState(svc.dataDir);
+        const hLocP = wPris.actors?.husband?.location;
+        const inPrisonNow = hLocP === 'capital_prison' || hLocP === 'jail_male';
+        const prisonerTarget = turnTarget?.actor?.id ? wPris.actors?.[turnTarget.actor.id] : null;
+        if (inPrisonNow && prisonerTarget && !prisonerTarget.dead && prisonerTarget.jailed && isSameLocation(prisonerTarget.location, hLocP)) {
+          const confCheck = detectConfessionFromDialogue(say, reply);
+          if (confCheck.shouldRecord) {
+            const recRes = recordPrisonConfession(wPris, prisonerTarget.id, { sayText: say, replyText: reply });
+            if (recRes.ok && recRes.notice) {
+              saveState(svc.dataDir, wPris);
+              reply += `\n\n${recRes.notice}`;
+              console.log(`[PrisonConfess] 天牢亲审实时录供入囊：${recRes.actorName} -> ${recRes.certName} (第${recRes.roundNo}供)`);
+            }
+          }
+        }
+      } catch (ePris) {
+        console.warn('[PrisonConfess] 天牢实时录供异常:', ePris.message);
+      }
     }
 
     // 真人扮演世界人物：整块重写——模型出「【说话人】台词」，引擎逐段校验

@@ -350,6 +350,20 @@ export function buildStateSummary(dataDir, { roleName = '', memberKey = 'husband
           lines.push(`【大乾皇室谱系（铁定事实，严禁乱辈分或编造不存在的公主）】${parts.join('；')}。`);
         }
       }
+      // 天牢诏狱过堂审讯上下文注入：当相公身处天牢面对面审讯在押犯人时，注入罪名与已录供词，严禁像茶馆闲聊！
+      if (here === 'capital_prison' || here === 'jail_male') {
+        const prisonersHere = presentActors.filter((a) => a && a.jailed);
+        if (prisonersHere.length > 0) {
+          const pLines = prisonersHere.map((p) => {
+            const ch = p.jailed?.charge || '待审重罪';
+            const qCnt = Array.isArray(p.jailed?.confessionQuotes) ? p.jailed.confessionQuotes.length : 0;
+            const prevQ = qCnt > 0 ? `（此前已录 ${qCnt} 份口供，心理防线已有裂口）` : '（初入诏狱，或心存侥幸狡辩，或惊恐战栗）';
+            return `${p.name}（原${p.formerRole || p.role || '人犯'}，所押罪名：「${ch}」${prevQ}）`;
+          });
+          lines.push(`【天牢诏狱过堂审讯铁律】：相公（从一品太子太保·执掌尚方宝剑）正亲坐锦衣卫诏狱公案前面对面提审在押阶下囚：${pLines.join('；')}。犯人身披重枷跪于血砖，绝不可像平辈闲聊！须随相公的步步追问、威逼、亮证攻心展现出真实的惊恐、辩解、防线瓦解乃至供出幕后指使与赃银去向；犯人亲口所说招供话语将由旁侧诏狱书吏实时录成铁证供状！`);
+        }
+      }
+
       // 岳家亲族上下文注入：让岳父岳母清晰认出眼前正是自家爱女的夫君、一品太保女婿，杜绝装傻不认识！
       const inLawsHere = presentActors.filter(
         (a) => a && (a.inLawOf || world.bonds?.husband?.[a.id]?.type === '岳婿' || world.bonds?.husband?.[a.id]?.type === '岳母'),

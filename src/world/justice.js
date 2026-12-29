@@ -509,6 +509,122 @@ export function interrogatePrisoner(world, query, { method = '诏狱严刑', act
 }
 
 /**
+ * 判定天牢面对面审讯对话中，犯人是否已吐露实质供词，或相公明确喝令录供/画押
+ */
+export function detectConfessionFromDialogue(sayText = '', replyText = '') {
+  const say = String(sayText || '').trim();
+  const rep = String(replyText || '').trim();
+  if (!rep) return { shouldRecord: false, forced: false };
+
+  // 1. 相公亲口喝令录供、画押、按手印、立卷归档
+  const forcedByHusband = /(?:录供|记下来|记录在案|记入供状|签字画押|按手印|画押|立卷|留作供词|做成供词|把这话记下)/.test(say);
+  if (forcedByHusband) {
+    return { shouldRecord: true, forced: true };
+  }
+
+  // 2. 犯人回复正文出现实质招供 / 供出幕后主使 / 认罪吐露赃款或密谋线索
+  const confessRe = /(?:我招|全招|全都招|小的招|下官招|老奴招|奴婢招|老夫招|招认|全都交代|一五一十|不敢再瞒|实话实说|签字画押|按手印|供出|幕后主使|背后主使|是.{1,8}(?:指使|授意|命我|逼我|叫我|吩咐)|收了.{0,12}(?:银|两|贿)|私分|贪墨|陷害|确实是我|罪该万死|账册.{0,8}(?:藏在|埋在|就在)|递话给太后|往太后跟前递话|勾结)/;
+  const hardDenyRe = /(?:绝无此事|实在冤枉|不曾做过|莫须有|不知情|冤枉啊)/;
+  if (confessRe.test(rep)) {
+    return { shouldRecord: true, forced: false };
+  }
+  if (hardDenyRe.test(rep)) {
+    return { shouldRecord: false, forced: false };
+  }
+  return { shouldRecord: false, forced: false };
+}
+
+/**
+ * ②-B 天牢面对面亲审实时录供单一写入口
+ * 将犯人在对话中亲口说出的真实供词整理为《天牢亲审供状·XXX亲口招供录》存入相公随身行囊（支持多轮追加续录）
+ */
+export function recordPrisonConfession(world, actorId, { sayText = '', replyText = '' } = {}) {
+  const target = world?.actors?.[actorId];
+  if (!target || target.dead || !target.jailed) {
+    return { ok: false, error: '该人物并非天牢在押犯人' };
+  }
+  const dayNow = Number(world.clock?.day) || 1;
+  const targetName = String(target.name || actorId);
+
+  // 清洗犯人亲口供词原文（保留说话核心，去首部角色标签，限长 160 字）
+  let cleanQuote = String(replyText || '')
+    .replace(/^【[^】\n]{1,20}】[:：]?\s*/, '')
+    .replace(/\n+/g, ' ')
+    .trim();
+  if (!cleanQuote) return { ok: false, error: '供词为空' };
+  if (cleanQuote.length > 160) cleanQuote = `${cleanQuote.slice(0, 158)}…`;
+
+  target.jailed.confessionQuotes = Array.isArray(target.jailed.confessionQuotes) ? target.jailed.confessionQuotes : [];
+  // 防止同段原话重复录两遍
+  const quoteSig = cleanQuote.slice(0, 32);
+  const alreadyHasQuote = target.jailed.confessionQuotes.some((q) => String(q.text || '').slice(0, 32) === quoteSig);
+  if (alreadyHasQuote) {
+    return { ok: false, duplicate: true };
+  }
+
+  target.jailed.confessionQuotes.push({
+    day: dayNow,
+    question: String(sayText || '').slice(0, 60),
+    text: cleanQuote,
+    at: Date.now(),
+  });
+  if (target.jailed.confessionQuotes.length > 8) {
+    target.jailed.confessionQuotes = target.jailed.confessionQuotes.slice(-8);
+  }
+
+  target.jailed.interrogated = true;
+  target.jailed.withoutEvidence = false;
+  target.confessed = true;
+
+  const certName = `《天牢亲审供状·${targetName}亲口招供录》`;
+  const allQuotesNote = target.jailed.confessionQuotes
+    .map((q, idx) => `【第${idx + 1}供·第${q.day}日】${q.text}`)
+    .join('\n');
+
+  const husbandItems = itemsOf(world, 'husband');
+  const existingItem = husbandItems.find((it) => it && it.name === certName);
+  let isAppend = false;
+  if (existingItem) {
+    existingItem.note = `太子太保王甯亲临天牢诏狱面对面过堂审讯${targetName}（罪名：${target.jailed.charge || '待定'}），诏狱书吏逐字录下之亲口供词并按红指印：\n${allQuotesNote}`;
+    existingItem.day = dayNow;
+    existingItem.presentedToEmperor = false; // 审出新供词，允许再次呈递御前
+    isAppend = true;
+  } else {
+    addItem(world, {
+      name: certName,
+      kind: '证据',
+      holder: 'husband',
+      from: `京师天牢诏狱·太保亲审${targetName}画押录供`,
+      day: dayNow,
+      note: `太子太保王甯亲临天牢诏狱面对面过堂审讯${targetName}（罪名：${target.jailed.charge || '待定'}），诏狱书吏逐字录下之亲口供词并按红指印：\n${allQuotesNote}`,
+    });
+  }
+
+  addMemory(world, {
+    text: `第${dayNow}日，相公亲临天牢面对面提审${targetName}，录得亲口供词：「${cleanQuote.slice(0, 80)}」，已归卷${certName}收入随身行囊。`,
+    about: ['husband', target.id],
+    visible: 'private',
+    kind: 'major',
+    day: dayNow,
+  });
+
+  const roundNo = target.jailed.confessionQuotes.length;
+  const notice = isAppend
+    ? `【诏狱书吏续录供词】已将${targetName}方才亲口招供（第 ${roundNo} 供）追加归卷至${certName}，随时可点「⚖️ 天牢刑律」拍案定罪或呈递御前！`
+    : `【诏狱书吏录供画押】已将${targetName}方才亲口招供逐字录成${certName}按印归卷、收入随身行囊！您可继续深挖追问，或点「⚖️ 天牢刑律」亲手拍案定罪！`;
+
+  return {
+    ok: true,
+    isAppend,
+    roundNo,
+    certName,
+    quote: cleanQuote,
+    actorName: targetName,
+    notice,
+  };
+}
+
+/**
  * ③ 锦衣卫抄家没产单一入口（有证无证皆可抄！七成充朝廷国库、三成赏军饷入相公公账流水）
  */
 export function confiscateEstate(world, query, { charge = '', actorId = '', by = 'husband' } = {}) {
