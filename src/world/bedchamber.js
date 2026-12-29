@@ -32,44 +32,51 @@ export function detectConsummationFromNarrative(sayText = '', replyText = '') {
   return repEvidence || sayEvidence;
 }
 
-// 停止私密亲密意图：包含明确的完事结束指令、或者转入正事商谈、公事朝政讨论
-const BED_STOP_RE = /(?:做完了|完事了|射完了|搞完了|收拾一下|结束了|歇息吧|收兵|穿衣服|穿衣|擦干净|回去了|回家了|不做了|别弄了|下榻|下床|起吧|起了|休息会|歇会|歇歇|聊会天|聊天吧|说说话|纯聊天|正经说话|谈正事|说正事|睡吧|睡觉|睡会儿|睡会|困了|熄灯|吹灯|熄灯吧|吹了灯|不用伺候了|安歇|就寝)/;
+// 停止私密亲密意图：包含完事、穿衣、告别离场、改日再约、歇息等全部优雅退出语境（最高优先级一票否决）
+const BED_STOP_RE = /(?:做完了|完事了|射完了|搞完了|拔出来|已经软了|软了|收拾一下|结束了|歇息吧|收兵|穿衣服|穿衣|擦干净|回去了|回家了|回府|我走了|先走了|先走一步|真走了|真走啦|我走啦|走了|告辞|再见|拜拜|不闹了|别闹了|不做了|别弄了|下榻|下床|起吧|起了|休息会|歇会|歇歇|聊会天|聊天吧|说说话|纯聊天|正经说话|谈正事|说正事|去办正事|忙去了|去审|去天牢|睡吧|睡觉|睡会儿|睡会|困了|熄灯|吹灯|熄灯吧|吹了灯|不用伺候了|安歇|就寝)/;
+
+// 将来时/改日约定修饰：凡带「下次/下回/改日/明天/以后」的调侃（如“等我下次来宠幸你”），绝不可误判为立刻脱衣开房！
+const FUTURE_TEASE_RE = /(?:下次|下回|改日|回头|明天|明日|日后|以后再|等我下次|等下回|过几天|下一次)/;
 
 // 正事商谈与公事行程词：一旦出现且无明确 12345 暗号，立刻自适应退出床笫房事状态机
-const BUSINESS_OR_AFFAIRS_RE = /(?:京城|进京|去京城|去北京|发展|商议|正事|公事|朝廷|官职|提督|都司|大帅|兵马|调兵|军营|水师|战船|船队|商路|生意|铺面|铺子|茶坊|酒楼|货栈|钱庄|当铺|账本|账册|查账|银子|银票|采买|置办|知府|知县|县衙|公堂|案子|查案|随科|手印|文书|路引|放妻|和离|打仗|出征|剿匪)/;
+const BUSINESS_OR_AFFAIRS_RE = /(?:京城|进京|去京城|去北京|发展|商议|正事|公事|朝廷|官职|提督|都司|大帅|兵马|调兵|军营|水师|战船|船队|商路|生意|铺面|铺子|茶坊|酒楼|货栈|钱庄|当铺|账本|账册|查账|银子|银票|采买|置办|知府|知县|县衙|公堂|案子|查案|随科|王嬷嬷|太后|天牢|手印|文书|路引|放妻|和离|打仗|出征|剿匪)/;
+
+// 持续亲热延续词（仅当处于 inBedSession 且本轮仍在持续亲密动作/情话时才延续，绝不死锁）
+const BED_CONTINUE_RE = /(?:轻些|快些|深些|用力|别停|舒服|好爽|好紧|射|抱紧|亲我|亲你|摸|揉|舔|含|顶|插|干|操|进去|里头|里面|叫出来|娇喘|呻吟|衣带|账幔|帐幔|被窝|身子|腰|胸|腿|再来|还要|别拔)/;
 
 /**
- * 自然语义检测当前对话中的床笫意图
+ * 自然语义检测当前对话中的床笫意图（无死锁有限状态机）
  */
 export function evaluateBedIntent(text, wasInBed = false) {
   const t = String(text || '').trim();
   const hasCode = /(?:^|[^0-9])123456?(?:[^0-9]|$)/.test(t);
 
-  // 1. 明确的停止词、或者转入正事公事商谈（未带 12345 暗号），立刻退出房事模式
+  // 1. 最高优先级：任何告别/完事/离开/改日/公事词（未带 12345 暗号），立刻彻底退出房事状态机！
   const isStopping = BED_STOP_RE.test(t) || (!hasCode && BUSINESS_OR_AFFAIRS_RE.test(t));
   if (isStopping) {
-    return { shouldEnd: true, inBed: false, isCode: false };
+    return { shouldEnd: Boolean(wasInBed), inBed: false, isCode: false, isFarewell: /(?:走了|走啦|告辞|再见|拜拜|回府|回去|回家)/.test(t) };
   }
 
-  // 2. 问句排他（如"要大被同眠？"、"行吗？"）：疑问句调侃严禁自动开启房事
-  const isQuestion = /[?？吗呢]$/.test(t) || /(?:是不是|难道|要不|成不成|行不行|可好)/.test(t);
-  const isStarting = !isQuestion && BED_START_RE.test(t);
-
+  // 2. 显式暗号 12345 直接进入
   if (hasCode) {
     return { shouldEnd: false, inBed: true, isCode: true };
   }
+
+  // 3. 问句排他与将来时排他（如“等我下次来宠幸你”“要大被同眠？”）：绝不误点燃当下发情模式！
+  const isQuestion = /[?？吗呢]$/.test(t) || /(?:是不是|难道|要不|成不成|行不行|可好)/.test(t);
+  const isFutureTease = FUTURE_TEASE_RE.test(t);
+  const isStarting = !isQuestion && !isFutureTease && BED_START_RE.test(t);
 
   if (isStarting) {
     return { shouldEnd: false, inBed: true, isCode: false };
   }
 
+  // 4. 若原本处于房事中：只有本轮仍有明确亲密延续词才维持；一旦转入普通日常闲聊，自动体面退出，绝不死锁发情！
   if (wasInBed) {
-    // 若原本处于房事中，但相公未发新求欢词且正常交谈，若无荤话，优雅保持温存闲聊，绝不强行死锁
-    return {
-      shouldEnd: false,
-      inBed: true,
-      isCode: false,
-    };
+    if (!isFutureTease && BED_CONTINUE_RE.test(t)) {
+      return { shouldEnd: false, inBed: true, isCode: false };
+    }
+    return { shouldEnd: true, inBed: false, isCode: false };
   }
 
   return { shouldEnd: false, inBed: false, isCode: false };

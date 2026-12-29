@@ -860,10 +860,18 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
       isWifeReturning = trig.isWifeReturning;
 
       // 核心：私密房事意图检测（BedChamberEngine 统筹驱动千人千面情欲与体贴放行，优先级高于一切公事/业务/闲聊场景）
+      const wBedPre = loadState(svc.dataDir);
+      const curBedLoc = wBedPre.actors?.[svc._viewerActorId || 'husband']?.location || '';
+      // 换房间即自动清空上一房间的床笫状态，绝不跨房残留死锁！
+      if (history.inBedSession && history.inBedLoc && curBedLoc && history.inBedLoc !== curBedLoc) {
+        delete history.inBedSession;
+        delete history.inBedLoc;
+      }
       const wasInBed = Boolean(history.inBedSession);
       const bedEval = evaluateBedIntent(say, wasInBed);
-      if (bedEval.shouldEnd) {
+      if (bedEval.shouldEnd || bedEval.isFarewell) {
         delete history.inBedSession;
+        delete history.inBedLoc;
         const wBed = loadState(svc.dataDir);
         const selfA = wBed.actors?.[svc._viewerActorId || 'husband'];
         const partnerA = resolveBedPartner(wBed, svc._viewerActorId || 'husband', say);
@@ -881,14 +889,17 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
             console.log(`[BedChamber] 事毕圆房落账：${sr.name}（首次=${sr.firstTime}）`);
           }
         }
-        contextHint = buildBedChamberPrompt({
-          initiator: selfA,
-          partner: partnerA,
-          inBed: false,
-          shouldEnd: true,
-        });
+        contextHint = bedEval.isFarewell
+          ? `（【体面送别·严禁强留发情】：相公此刻正要告辞离开，${partnerA?.name || '对方'}必须衣衫整洁、温婉懂事地相送到门边挥手道别，绝不可再放帐幔、解衣或娇喘强留！可顺手柔声提醒相公点底部「🚶 告辞回府」或「🗺️ 舆图行止」移步下一处。）`
+          : buildBedChamberPrompt({
+              initiator: selfA,
+              partner: partnerA,
+              inBed: false,
+              shouldEnd: true,
+            });
       } else if (bedEval.inBed) {
         history.inBedSession = true;
+        history.inBedLoc = curBedLoc;
         const wBed = loadState(svc.dataDir);
         const selfA = wBed.actors?.[svc._viewerActorId || 'husband'];
         const partnerA = resolveBedPartner(wBed, svc._viewerActorId || 'husband', say);
