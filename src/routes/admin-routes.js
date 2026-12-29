@@ -13,7 +13,7 @@ import { roomForHour } from '../world/room-life.js';
 import { peek, buildMorningReport, refreshPropertyIncomes, queueProactive, fastForwardDays } from '../world/clock.js';
 import { formatPregnancy, pregnancyStageInfo } from '../world/pregnancy.js';
 import { FISCAL_CATALOG, computeFiscalProjection, applyFiscalPolicy, donateToTreasury } from '../world/treasury-reform.js';
-import { pickProactiveAdmirerLetter, fulfillPendingInvite, isInvitePending } from '../world/admirer.js';
+import { pickProactiveAdmirerLetter, fulfillPendingInvite, isInvitePending, ensureAdmirerSanctuaries } from '../world/admirer.js';
 import { settleConsummation } from '../world/bedchamber.js';
 import { fallbackName } from '../world/migration.js';
 import { openCorrespondence } from '../world/correspondence.js';
@@ -176,6 +176,38 @@ export async function handleAdminRoutes(req, res, ctx) {
       const r = donateToTreasury(world, body?.amount, { by: member.actor || 'husband' });
       if (r.ok) saveState(DATA_DIR, world);
       return sendJson(res, r.ok ? 200 : 400, r);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
+  }
+
+  // 一键对齐四界红颜专属私密雅室并清场路人：POST /api/admin/admirers/sanctuaries
+  if (req.method === 'POST' && pathname === '/api/admin/admirers/sanctuaries') {
+    try {
+      const body = await parseJsonBody(req, 8 * 1024);
+      const member = resolveMember(req, url);
+      if (!member) return sendJson(res, 401, { ok: false, error: '通行令牌无效' });
+      const world = loadState(DATA_DIR);
+      const stats = ensureAdmirerSanctuaries(world);
+      let husbandMovedTo = null;
+      if (body?.moveHusbandIfInPublic) {
+        const hus = world.actors?.husband;
+        const curLoc = hus?.location || '';
+        // 若相公刚从公共大堂（如 linjiang_academy / linjiang_pavilion 等）寻访红颜，且大堂关联了红颜专属雅室，贴心请入雅室独处
+        const publicToSanctuary = {
+          linjiang_academy: 'linjiang_academy_gulianxue',
+          linjiang_pavilion: 'linjiang_pavilion_xiezhiwei',
+          linjiang_rouge: 'linjiang_rouge_qinshuying',
+          linjiang_embroidery: 'linjiang_embroidery_wenruyu',
+        };
+        const targetId = String(body?.husbandTarget || publicToSanctuary[curLoc] || '');
+        if (targetId && world.places?.[targetId]?.privateSanctuary) {
+          const mv = moveActor(world, 'husband', targetId, 'ui', '移步红颜专属雅室独处');
+          if (mv?.ok) husbandMovedTo = { id: targetId, name: world.places[targetId]?.name || targetId };
+        }
+      }
+      saveState(DATA_DIR, world);
+      return sendJson(res, 200, { ok: true, stats, husbandMovedTo });
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: err.message });
     }

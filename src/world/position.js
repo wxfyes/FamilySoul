@@ -115,6 +115,18 @@ export function moveActor(world, actorId, placeId, reason = 'world', note = '') 
     }
   }
 
+  // 红颜私密雅室铁律：除相公、雅室女主人及相公特召外，任何路人/媒婆/常规后台作息严禁闯入当电灯泡！
+  const destPlForSanctuary = world.places[placeId];
+  if (
+    destPlForSanctuary?.privateSanctuary
+    && actorId !== 'husband'
+    && String(destPlForSanctuary.sanctuaryOwner || '') !== String(actorId)
+    && !isSummonNote
+    && reason !== 'ui'
+  ) {
+    return { ok: false, error: '红颜私密雅室闲人免进' };
+  }
+
   // 单一入口铁律：仅针对【相公王府/王宅私密寝室】（绝不把紫禁城妃嫔暖阁或他人自家内室误判为王府寝室！）
   try {
     const destPlace = world.places[placeId];

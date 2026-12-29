@@ -161,12 +161,23 @@ export function buildWorldHub(world, actorId = 'husband') {
     ljMansionRooms.push(rm);
   }
 
+  const ljSanctuaryIds = Object.keys(placesObj).filter((k) => {
+    const pl = placesObj[k];
+    if (!pl || !pl.privateSanctuary) return false;
+    const isLj = pl.city === '临江府' || k.startsWith('linjiang_');
+    if (!isLj) return false;
+    // 若该雅室女主人仍在（未入府搬走）或相公正在里面，展示该专属私密雅室
+    const owner = pl.sanctuaryOwner ? world.actors?.[pl.sanctuaryOwner] : null;
+    return k === myLoc || (owner && !owner.dead && !owner.household && owner.location === k);
+  });
   const ljMarketIds = [
-    'place_44', 'tea_house', 'linjiang_pavilion', 'linjiang_rouge', 'linjiang_embroidery',
+    'place_44', 'tea_house',
+    ...ljSanctuaryIds,
+    'linjiang_pavilion', 'linjiang_rouge', 'linjiang_embroidery',
     'linjiang_academy', 'wan_hua_lou', 'goods_shop__backdoor', 'goods_shop', 'jiusi',
     'yang_mansion', '临江_estate_1', 'yamen', 'dock', 'street',
   ];
-  const ljMarketRooms = ljMarketIds.map((id) => packRoom(id, '临江·')).filter(Boolean);
+  const ljMarketRooms = [...new Set(ljMarketIds)].map((id) => packRoom(id, '临江·')).filter(Boolean);
 
   const otherCityRooms = [];
   // 先收录外地岳家府邸（如 江陵·陆府），方便随时登门走亲戚

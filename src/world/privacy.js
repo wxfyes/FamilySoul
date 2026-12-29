@@ -93,6 +93,20 @@ export function evictOutsiders(world) {
     const place = world.places?.[a.location];
     if (!place) continue;
 
+    // 0. 红颜专属私密雅室铁律：仅允许相公、雅室主人与当日受邀者停留，绝不允许任何路人/媒婆/市井 NPC 滞留围观
+    if (place.privateSanctuary) {
+      const isOwner = String(place.sanctuaryOwner || '') === String(a.id);
+      if (a.id === 'husband' || isOwner || String(a.id).startsWith('usr_')) continue;
+      const fb = (place.fallbackPublic && world.places?.[place.fallbackPublic])
+        ? place.fallbackPublic
+        : (place.city === '京城' ? 'capital_street' : 'street');
+      a.location = fb;
+      delete a.activity;
+      n += 1;
+      console.log(`[Sanctuary] 私密雅室清场：${a.name}（${a.role || ''}）被请出${place.name || place.id}，移至${world.places?.[fb]?.name || fb}`);
+      continue;
+    }
+
     const home = homeOf(world, place);
 
     // 1. 私密寝室闺房铁律：即便属于本府下人（家丁、护院、门房、伙计、跑堂），未经相公特召绝不许滞留正房/厢房主卧

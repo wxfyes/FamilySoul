@@ -41,7 +41,7 @@ const ELEGANT_FEMALE_NAMES = [
 const UGLY_FEMALE_NAME_RE = /(?:小姐|大嫂|大娘|婆$|姑$|妇$|姐$|妹$|阿巧|阿梅|阿花|阿香|阿兰|阿秀|阿珍|阿娇|阿芳|阿玉|阿桂|阿翠|丫头|粗使|城中人|三娘$|二娘$|四娘$|五娘$|六娘$)|^[\u4e00-\u9fa5]{2}$/;
 const FEMALE_SPOUSE_NAME_RE = /(?:姐|妹|娘|婆|姑|兰|芳|梅|杏|桃|荷|秀|娇|翠|花|玉|雪|云|月|霞|琴|莲|菊|桂|红|香|燕|凤|贞|婉|娴)$/;
 
-/** 6 位常驻慕名红颜（3 位待字才女闺秀 + 3 位风韵有夫之妇），有真实背景、住处与主动投书剧情 */
+/** 11 位常驻慕名红颜（每人拥有专属独立私密雅室，赴约永远二人独处、零路人围观） */
 const PRESET_ADMIRERS = [
   {
     id: 'admirer_xiezhiwei',
@@ -50,13 +50,13 @@ const PRESET_ADMIRERS = [
     gender: 'female',
     age: 20,
     city: '临江府',
-    location: 'linjiang_pavilion',
-    home: 'linjiang_pavilion',
+    location: 'linjiang_pavilion_xiezhiwei',
+    home: 'linjiang_pavilion_xiezhiwei',
     marital: 'unmarried',
     admirerType: 'maiden',
     desc: '两淮盐商巨贾谢家嫡女，姿容清丽、才情出众，擅诗画茶道。素闻水陆提督王甯平匪安邦之赫赫威名，芳心暗许已久。',
-    letterTitle: '听雨画舫素笺邀茗',
-    letterText: '【江南才女·谢知微】：（素笺香墨）提督大人钧鉴：小女子谢知微，久仰大人扫平两淮巨匪、救民水火之大义。今午听雨画舫新得一罐明前白茶，不揣冒昧，可敢请大人移步画舫一叙？知微已在临窗雅座焚香候驾。',
+    letterTitle: '听雨画舫清韵水榭素笺邀茗',
+    letterText: '【江南才女·谢知微】：（素笺香墨）提督大人钧鉴：小女子谢知微，久仰大人扫平两淮巨匪、救民水火之大义。今午特在听雨画舫包下清韵水榭一室，已屏退旁人，新得一罐明前白茶，可敢请大人独自移步一叙？知微已在水榭焚香独候。',
   },
   {
     id: 'admirer_gulianxue',
@@ -65,13 +65,13 @@ const PRESET_ADMIRERS = [
     gender: 'female',
     age: 18,
     city: '临江府',
-    location: 'linjiang_academy',
-    home: 'linjiang_academy',
+    location: 'linjiang_academy_gulianxue',
+    home: 'linjiang_academy_gulianxue',
     marital: 'unmarried',
     admirerType: 'maiden',
     desc: '临江崇文书院山长之掌上明珠，冰肌玉骨、温婉羞怯，酷爱兵书史册，最慕少年英雄。',
-    letterTitle: '崇文书院赠帕问剑',
-    letterText: '【书院千金·顾怜雪】：（并蒂莲香帕夹笺）王大帅台启：怜雪前日于长街遥见大人凯旋英姿，心神久不能平。家父藏有一卷前朝水师古图，怜雪亲手抄录了一份，此刻就在崇文书院静候大人亲来取阅……切莫推辞。',
+    letterTitle: '静竹书阁赠帕问剑',
+    letterText: '【书院千金·顾怜雪】：（并蒂莲香帕夹笺）王大帅台启：怜雪前日于长街遥见大人凯旋英姿，心神久不能平。家父藏有一卷前朝水师古图，怜雪亲手抄录了一份，已关上后园静竹书阁院门、屏退丫鬟，此刻独自在崇文书院·静竹书阁静候大人亲来取阅……切莫推辞。',
   },
   {
     id: 'admirer_qinshuying',
@@ -80,14 +80,14 @@ const PRESET_ADMIRERS = [
     gender: 'female',
     age: 26,
     city: '临江府',
-    location: 'linjiang_rouge',
-    home: 'linjiang_rouge',
+    location: 'linjiang_rouge_qinshuying',
+    home: 'linjiang_rouge_qinshuying',
     marital: 'married',
     spouseName: '赵明诚（北上行商未归）',
     admirerType: 'married_lady',
     desc: '城东锦绣绸缎庄少奶奶，生得眉眼含春、丰姿绰约。夫君常年北上贩货一年难归几回，独自守着铺面常遭恶霸骚扰，暗中极慕提督大人英武可靠。',
-    letterTitle: '凝香阁暗递香帕求助',
-    letterText: '【绸缎庄少奶奶·秦疏影】：（暗香绣帕）提督大人救命……奴家秦疏影，夫君远在北地行商经年未归，城中恶少竟日日登门逼债滋事。奴家孤苦无依，只在凝香阁雅室备了薄酒清茶，求大人念在孤弱移步做主，奴家必结草衔环以报。',
+    letterTitle: '疏影雅阁暗递香帕求助',
+    letterText: '【绸缎庄少奶奶·秦疏影】：（暗香绣帕）提督大人救命……奴家秦疏影，夫君远在北地行商经年未归，城中恶少竟日日登门逼债滋事。奴家孤苦无依，已屏退伙计，独自在凝香阁·疏影雅阁备了薄酒清茶，求大人念在孤弱移步做主，奴家必结草衔环以报。',
   },
   {
     id: 'admirer_wenruyu',
@@ -96,14 +96,14 @@ const PRESET_ADMIRERS = [
     gender: 'female',
     age: 25,
     city: '临江府',
-    location: 'linjiang_embroidery',
-    home: 'linjiang_embroidery',
+    location: 'linjiang_embroidery_wenruyu',
+    home: 'linjiang_embroidery_wenruyu',
     marital: 'married',
     spouseName: '陈书生（久病在榻）',
     admirerType: 'married_lady',
     desc: '苏记绣坊最出挑的年轻绣娘，本是举人娘子，因夫君落第缠绵病榻只得出来抛头露面刺绣养家。性情柔顺体贴，眼波流转间自带江南少妇的楚楚风韵。',
-    letterTitle: '锦绣坊献绣荷包求庇',
-    letterText: '【绣坊娘子·温如玉】：（亲绣龙纹荷包附笺）王大人安好：奴家温如玉，承蒙大人先前整顿市井，绣坊才得免苛捐。奴家连夜赶绣了一枚贴身香囊，不敢擅闯王府，此刻正在锦绣坊内堂候着，不知大人今日可愿赏脸过来看一眼？',
+    letterTitle: '锦绣坊如玉内阁献绣荷包',
+    letterText: '【绣坊娘子·温如玉】：（亲绣龙纹荷包附笺）王大人安好：奴家温如玉，承蒙大人先前整顿市井，绣坊才得免苛捐。奴家连夜赶绣了一枚贴身香囊，不敢擅闯王府，此刻已掩上内门独自在锦绣坊·如玉内阁候着，不知大人今日可愿赏脸过来看一眼？',
   },
   {
     id: 'admirer_suwanqing',
@@ -161,14 +161,14 @@ const PRESET_ADMIRERS = [
     gender: 'female',
     age: 19,
     city: '临江府',
-    location: 'linjiang_pavilion',
-    home: 'linjiang_pavilion',
+    location: 'linjiang_pavilion_songzhilan',
+    home: 'linjiang_pavilion_songzhilan',
     marital: 'unmarried',
     admirerType: 'maiden',
     tier: 'official',
     desc: '两淮盐运使宋大人嫡女，容貌明艳、性子直爽大胆，看不上满城纨绔，只倾心手握重兵又富甲天下的水陆提督王甯。',
-    letterTitle: '听雨画舫香帖邀酒',
-    letterText: '【盐运使千金·宋芷兰】：（朱砂洒金帖）王大帅亲启：听闻大帅整顿两淮盐政、威震江南，芷兰佩服得紧！今儿包下了临江·听雨画舫顶层雅座，温了十年女儿红，大帅若不敢来，莫非怕了小女子不成？',
+    letterTitle: '兰亭雅舱香帖邀酒',
+    letterText: '【盐运使千金·宋芷兰】：（朱砂洒金帖）王大帅亲启：听闻大帅整顿两淮盐政、威震江南，芷兰佩服得紧！今儿包下了临江·听雨画舫·兰亭雅舱，已清空闲杂人等温了十年女儿红，大帅若不敢来，莫非怕了小女子不成？',
   },
   {
     id: 'admirer_chucijing',
@@ -177,15 +177,15 @@ const PRESET_ADMIRERS = [
     gender: 'female',
     age: 25,
     city: '临江府',
-    location: 'linjiang_rouge',
-    home: 'linjiang_rouge',
+    location: 'linjiang_rouge_chucijing',
+    home: 'linjiang_rouge_chucijing',
     marital: 'married',
     spouseName: '陆大少（出海通商经年未归）',
     admirerType: 'married_lady',
     tier: 'gentry',
     desc: '江南第一丝绸世家年轻少奶奶，气质雍容慵懒、曲线玲珑，夫君出海贩丝两年杳无音信。她独掌家业疲惫寂寞，对能护她周全的男儿王甯芳心暗动。',
-    letterTitle: '凝香阁苏绣香囊暗许',
-    letterText: '【丝绸世家少奶奶·楚辞镜】：（苏绣鸳鸯香囊附信）提督大人安好：妾身楚辞镜，商船蒙大人水师护航才免遭海盗劫掠。这份大恩无以为报，妾身此刻在临江·凝香阁内堂备了江南细点与私藏好酒，愿亲自斟盏谢恩，望大人赏光一叙。',
+    letterTitle: '辞镜绣轩苏绣香囊暗许',
+    letterText: '【丝绸世家少奶奶·楚辞镜】：（苏绣鸳鸯香囊附信）提督大人安好：妾身楚辞镜，商船蒙大人水师护航才免遭海盗劫掠。这份大恩无以为报，妾身已关起门户独自在临江·凝香阁·辞镜绣轩备了江南细点与私藏好酒，愿亲自斟盏谢恩，望大人赏光一叙。',
   },
   {
     id: 'admirer_baizhiruo',
@@ -194,14 +194,14 @@ const PRESET_ADMIRERS = [
     gender: 'female',
     age: 19,
     city: '临江府',
-    location: 'linjiang_embroidery',
-    home: 'linjiang_embroidery',
+    location: 'linjiang_embroidery_baizhiruo',
+    home: 'linjiang_embroidery_baizhiruo',
     marital: 'unmarried',
     admirerType: 'maiden',
     tier: 'commoner',
     desc: '城南济世药庐老中医的孙女，素衣清丽、眉目如画，精通调理脉象与安神香方。感念提督剿匪护城之恩，暗生情愫却羞于直白表露。',
-    letterTitle: '锦绣坊赠安神香袋求见',
-    letterText: '【清纯医女·白芷若】：（药香素笺）王大人钧安：民女白芷若听说大人近日军政操劳常熬夜，特采山中合欢花与龙涎配了安神香包。不敢惊动王府大门，此刻正在临江·锦绣坊内堂候着，大人得空过来取可好？',
+    letterTitle: '芷若静室赠安神香袋求见',
+    letterText: '【清纯医女·白芷若】：（药香素笺）王大人钧安：民女白芷若听说大人近日军政操劳常熬夜，特采山中合欢花与龙涎配了安神香包。不敢惊动王府大门，此刻已虚掩柴扉独自在临江·城南药庐·芷若静室候着，大人得空过来取可好？',
   },
   {
     id: 'admirer_jiangliusu',
@@ -210,14 +210,14 @@ const PRESET_ADMIRERS = [
     gender: 'female',
     age: 22,
     city: '临江府',
-    location: 'linjiang_pavilion',
-    home: 'linjiang_pavilion',
+    location: 'linjiang_pavilion_jiangliusu',
+    home: 'linjiang_pavilion_jiangliusu',
     marital: 'unmarried',
     admirerType: 'maiden',
     tier: 'commoner',
     desc: '名动两淮的清冷琴师，卖艺不卖身，王孙公子千金难求一曲，唯独倾慕平定江淮的英雄王甯，愿为他独奏《凤求凰》。',
-    letterTitle: '听雨画舫独奏凤求凰',
-    letterText: '【画舫琴师·江流苏】：（冰弦诗笺）王大帅台鉴：流苏平生只敬真英雄。今夜运河月色极好，流苏已遣散旁人，在临江·听雨画舫为您一人留了窗前茶席与一曲《凤求凰》，大帅可愿孤身赴约？',
+    letterTitle: '流苏琴室独奏凤求凰',
+    letterText: '【画舫琴师·江流苏】：（冰弦诗笺）王大帅台鉴：流苏平生只敬真英雄。今夜运河月色极好，流苏已遣散旁人，在临江·听雨画舫·流苏琴室为您一人留了窗前茶席与一曲《凤求凰》，大帅可愿孤身赴约？',
   },
 ];
 
@@ -327,12 +327,15 @@ export function ensureElegantLadyVenues(world) {
       id: 'capital_teahouse',
       name: '京城·翠微茶楼（临窗雅座）',
       city: '京城',
-      kind: '茶楼',
-      use: 'shop_floor',
-      access: 'public_shop',
+      kind: '茶楼雅室',
+      use: 'private_room',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_suwanqing',
+      fallbackPublic: 'capital_street',
       public: true,
       exits: ['capital_street', 'capital_teahouse_west'],
-      desc: '京师正阳门外最风雅的二层清茶楼临窗雅座，竹帘垂影、琴声暗度，翰林院千金苏清璃独坐品茗候客。',
+      desc: '京师正阳门外最风雅的二层清茶楼临窗独立雅座，竹帘垂影、琴声暗度，屏退旁人专候私会。',
     },
     capital_teahouse_west: {
       id: 'capital_teahouse_west',
@@ -340,7 +343,10 @@ export function ensureElegantLadyVenues(world) {
       city: '京城',
       kind: '茶楼雅室',
       use: 'private_room',
-      access: 'public_shop',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_peiningshuang',
+      fallbackPublic: 'capital_street',
       public: true,
       exits: ['capital_teahouse', 'capital_street'],
       desc: '翠微茶楼西翼独立清静厢房，隔音严密、檀香袅袅，京官少夫人裴凝霜独候密呈暗账之处。',
@@ -351,10 +357,126 @@ export function ensureElegantLadyVenues(world) {
       city: '京城',
       kind: '茶轩幽阁',
       use: 'private_room',
-      access: 'public_shop',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_linwanqing',
+      fallbackPublic: 'capital_street',
       public: true,
       exits: ['capital_street'],
       desc: '京城东市静谧雅致的二层茶轩幽阁，珠帘半卷、暖香微醺，侍郎府年轻二夫人林婉清常借上香之名独酌幽会。',
+    },
+    // ── 临江八位红颜各自专属独立私密雅室（彻底脱离几十人公共大堂，永远二人独处、闲人免进） ──
+    linjiang_academy_gulianxue: {
+      id: 'linjiang_academy_gulianxue',
+      name: '临江·崇文书院·静竹书阁',
+      city: '临江府',
+      kind: '私密书阁',
+      use: 'private_room',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_gulianxue',
+      fallbackPublic: 'linjiang_academy',
+      public: true,
+      exits: ['linjiang_academy', 'street'],
+      desc: '崇文书院后园翠竹掩映的独立小阁，窗明几净、墨香萦绕，院门虚掩屏退闲杂，专供顾怜雪独候私叙。',
+    },
+    linjiang_pavilion_xiezhiwei: {
+      id: 'linjiang_pavilion_xiezhiwei',
+      name: '临江·听雨画舫·清韵水榭',
+      city: '临江府',
+      kind: '画舫私室',
+      use: 'private_room',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_xiezhiwei',
+      fallbackPublic: 'linjiang_pavilion',
+      public: true,
+      exits: ['linjiang_pavilion', 'dock'],
+      desc: '听雨画舫临水独立雅室，珠帘轻垂、茶烟袅袅，屏退画舫游人，唯余谢知微烹茶候驾。',
+    },
+    linjiang_pavilion_songzhilan: {
+      id: 'linjiang_pavilion_songzhilan',
+      name: '临江·听雨画舫·兰亭雅舱',
+      city: '临江府',
+      kind: '画舫私室',
+      use: 'private_room',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_songzhilan',
+      fallbackPublic: 'linjiang_pavilion',
+      public: true,
+      exits: ['linjiang_pavilion', 'dock'],
+      desc: '听雨画舫顶层包下的私密船舱，暖炉温酒、雕花支摘窗外江风习习，宋芷兰屏退随从独候。',
+    },
+    linjiang_pavilion_jiangliusu: {
+      id: 'linjiang_pavilion_jiangliusu',
+      name: '临江·听雨画舫·流苏琴室',
+      city: '临江府',
+      kind: '画舫琴室',
+      use: 'private_room',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_jiangliusu',
+      fallbackPublic: 'linjiang_pavilion',
+      public: true,
+      exits: ['linjiang_pavilion', 'dock'],
+      desc: '画舫尾楼僻静雅致的独立琴房，古琴横陈、冰弦待拨，江流苏谢绝旁客唯为一人独奏。',
+    },
+    linjiang_rouge_qinshuying: {
+      id: 'linjiang_rouge_qinshuying',
+      name: '临江·凝香阁·疏影雅阁',
+      city: '临江府',
+      kind: '胭脂私阁',
+      use: 'private_room',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_qinshuying',
+      fallbackPublic: 'linjiang_rouge',
+      public: true,
+      exits: ['linjiang_rouge', 'street'],
+      desc: '凝香阁后院二楼静谧厢房，沉香暗度、罗帐低垂，秦疏影屏退伙计在此独酌私语。',
+    },
+    linjiang_rouge_chucijing: {
+      id: 'linjiang_rouge_chucijing',
+      name: '临江·凝香阁·辞镜绣轩',
+      city: '临江府',
+      kind: '私密绣轩',
+      use: 'private_room',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_chucijing',
+      fallbackPublic: 'linjiang_rouge',
+      public: true,
+      exits: ['linjiang_rouge', 'street'],
+      desc: '凝香阁西侧清幽小轩，苏绣屏风隔绝尘嚣，楚辞镜独设江南细点与私藏花雕静候。',
+    },
+    linjiang_embroidery_baizhiruo: {
+      id: 'linjiang_embroidery_baizhiruo',
+      name: '临江·城南药庐·芷若静室',
+      city: '临江府',
+      kind: '药庐静室',
+      use: 'private_room',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_baizhiruo',
+      fallbackPublic: 'linjiang_embroidery',
+      public: true,
+      exits: ['linjiang_embroidery', 'street'],
+      desc: '城南济世药庐后院清雅小室，药香清冽、素帘半卷，白芷若常在此配制安神香包独候。',
+    },
+    linjiang_embroidery_wenruyu: {
+      id: 'linjiang_embroidery_wenruyu',
+      name: '临江·锦绣坊·如玉内阁',
+      city: '临江府',
+      kind: '绣坊内阁',
+      use: 'private_room',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: 'admirer_wenruyu',
+      fallbackPublic: 'linjiang_embroidery',
+      public: true,
+      exits: ['linjiang_embroidery', 'street'],
+      desc: '锦绣坊后进僻静内室，绣架生香、门扉轻掩，温如玉遣散学徒绣娘独自相候。',
     },
   };
   for (const [id, pl] of Object.entries(venues)) {
@@ -363,9 +485,82 @@ export function ensureElegantLadyVenues(world) {
     } else {
       world.places[id].name = pl.name;
       world.places[id].desc = pl.desc;
+      if (pl.privateSanctuary) {
+        world.places[id].privateSanctuary = true;
+        world.places[id].sanctuaryOwner = pl.sanctuaryOwner;
+        world.places[id].fallbackPublic = pl.fallbackPublic;
+        world.places[id].use = 'private_room';
+        world.places[id].access = 'private_invite';
+      }
       if (!world.places[id].owner && !world.places[id].public) world.places[id].public = true;
     }
   }
+}
+
+/**
+ * 统一确保 11 位红颜各自入住专属独立私密雅室，并彻底清场驱离混入雅室的路人/媒婆/市井 NPC（幂等单一入口）
+ * 效果：相公无论从哪封红颜密信或地图前往红颜处，永远是二人独处、零电灯泡围观！
+ */
+export function ensureAdmirerSanctuaries(world) {
+  if (!world || !world.actors) return { migratedAdmirers: 0, evictedBystanders: 0, updatedInvites: 0 };
+  ensureElegantLadyVenues(world);
+
+  let migratedAdmirers = 0;
+  let evictedBystanders = 0;
+  let updatedInvites = 0;
+
+  // 1. 将所有未入府的 PRESET_ADMIRERS 精准锚定到各自专属独立私密雅室，并同步刷新待赴约密信的目标房间
+  const publicHalls = new Set([
+    'linjiang_academy', 'linjiang_pavilion', 'linjiang_rouge', 'linjiang_embroidery',
+    'tea_house', 'street', 'capital_street',
+  ]);
+  for (const spec of PRESET_ADMIRERS) {
+    const a = world.actors[spec.id];
+    if (!a || a.dead || a.jailed || a.household || a.spouse === 'husband') continue;
+    const target = spec.location;
+    if (!target || !world.places?.[target]) continue;
+
+    if (a.home !== target) a.home = target;
+    // 若她还在旧公共大堂或未知地点，立即迁入专属私密雅室
+    if (a.location !== target && (publicHalls.has(a.location) || !world.places?.[a.location])) {
+      a.location = target;
+      migratedAdmirers++;
+    }
+    // 日程锁定在专属雅室，不再瞎跑到公共大堂被路人围观
+    a.schedule = [
+      { at: 9, do: '在雅室品茗抚琴理妆', place: target },
+      { at: 15, do: '在轩窗临风远眺，暗盼提督身影', place: target },
+      { at: 20, do: '回闺室剪烛写笺', place: target },
+    ];
+    // 若她身上挂着未核销的密信，同步修正目的地为专属雅室
+    if (a.pendingInvite && !a.pendingInvite.fulfilled && a.pendingInvite.placeId !== target) {
+      a.pendingInvite.placeId = target;
+      a.pendingInvite.placeName = world.places[target]?.name || target;
+      updatedInvites++;
+    }
+  }
+
+  // 2. 清场所有 privateSanctuary 私密雅室：除相公与雅室主人外，闲杂路人一律请回对应公共大堂/主街
+  for (const [id, a] of Object.entries(world.actors)) {
+    if (!a || a.dead || id === 'husband' || String(id).startsWith('usr_')) continue;
+    const pl = world.places?.[a.location];
+    if (pl?.privateSanctuary && String(pl.sanctuaryOwner || '') !== String(id)) {
+      const fb = (pl.fallbackPublic && world.places?.[pl.fallbackPublic]) ? pl.fallbackPublic : (pl.city === '京城' ? 'capital_street' : 'street');
+      a.location = fb;
+      if (a.home === pl.id) a.home = fb;
+      if (Array.isArray(a.schedule)) {
+        a.schedule = a.schedule.map((s) => (s && s.place === pl.id ? { ...s, place: fb } : s));
+      }
+      if (a.goal && a.goal.place === pl.id) a.goal.place = fb;
+      evictedBystanders++;
+    } else if (a.home && world.places?.[a.home]?.privateSanctuary && String(world.places[a.home].sanctuaryOwner || '') !== String(id)) {
+      const hPl = world.places[a.home];
+      const fb = (hPl.fallbackPublic && world.places?.[hPl.fallbackPublic]) ? hPl.fallbackPublic : (hPl.city === '京城' ? 'capital_street' : 'street');
+      a.home = fb;
+    }
+  }
+
+  return { migratedAdmirers, evictedBystanders, updatedInvites };
 }
 
 /**
@@ -443,8 +638,8 @@ export function purifyWorldBeauties(world) {
     if (!isCore && !isStreetVendor && a.location === 'street') {
       const city = String(a.city || world.places?.[a.home]?.city || '临江府');
       let dest = null;
-      if (city === '京城' && world.places.capital_teahouse) {
-        dest = 'capital_teahouse';
+      if (city === '京城') {
+        dest = world.places.capital_restaurant ? 'capital_restaurant' : 'capital_street';
       } else if (city === '临江府' || !city) {
         if (/绣|绸|衣|娘子/.test(String(a.role || ''))) dest = 'linjiang_embroidery';
         else if (/琴|歌|才女|书/.test(String(a.role || ''))) dest = 'linjiang_pavilion';
@@ -519,6 +714,10 @@ export function purifyWorldBeauties(world) {
       }
     }
   }
+
+  // 3.5 统一确保 11 位红颜各自归位专属独立私密雅室，并彻底清场驱离闲杂路人
+  const sanct = ensureAdmirerSanctuaries(world);
+  relocated += sanct.migratedAdmirers + sanct.evictedBystanders;
 
   // 4. 彻底清街：将青石板长街上成群晃悠的家丁、护院、门房、侍卫、私兵归位各自府邸门房/校场/商号值守，
   //    并将待罪阶下囚（如旧县衙典吏随科 npc_4）收归县衙男牢，不再在大街上瞎逛
