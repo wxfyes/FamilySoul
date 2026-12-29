@@ -336,7 +336,7 @@ export function createInitialState(dataDir) {
         office: 'prefect',
         household: false,
         location: 'gov_临江府',
-        alias: ['知府大人', '杨知府', '杨大人', '临江知府', '杨老大人', '采儿父亲', '采儿她爹', '岳父大人', '岳父', '岳丈'],
+        alias: ['知府大人', '杨知府', '杨大人', '杨侍郎', '临江知府', '杨老大人', '杨岳父', '采儿父亲', '采儿她爹'],
         daughter: 'yangzhenhua',
         goals: ['考察王家少掌柜是否堪配采儿', '整饬两淮茶盐漕运防范亏空', '查清沈家旧案留下底档'],
         secret: '当年沈侍郎被权相诬陷时暗中留存了卷宗副本；看好相公的经商担当与胆识，但身为正三品封疆重臣，绝不会轻易把独生女许配给市井白丁，需看聘礼规矩与真才实学',
@@ -909,7 +909,7 @@ export function ensureCourt(world) {
         household: false,
         home: isYang ? 'yang_mansion' : (id === 'emperor' ? 'palace_qianqing' : (id === 'cuiyuanli' ? 'palace_wenhua' : (id === 'hanchong' ? 'palace_wuying' : ensureGovPlace(world, city)))),
         location: id === 'emperor' ? 'palace_qianqing' : (id === 'cuiyuanli' ? 'palace_wenhua' : (id === 'hanchong' ? 'palace_wuying' : ensureGovPlace(world, city))),
-        alias: isYang ? ['知府大人', '杨知府', '杨大人', '临江知府', '杨老大人', '采儿父亲', '采儿她爹', '岳父大人', '岳父', '岳丈'] : [],
+        alias: isYang ? ['知府大人', '杨知府', '杨大人', '杨侍郎', '临江知府', '杨老大人', '杨岳父', '采儿父亲', '采儿她爹'] : [],
         daughter: isYang ? 'yangzhenhua' : undefined,
         relations: { husband: { trust: isYang ? 40 : 20, desire: 0, fear: 0, grievance: 0 } },
         goals: id === 'emperor'
@@ -948,7 +948,7 @@ export function ensureCourt(world) {
       a.daughter = 'yangzhenhua';
       a.desc = '大乾正三品临江知府杨慎之大人，杨采儿之父。为人沉稳威严、为官清正精明，深谙两淮漕运官商之道，极疼爱独生女采儿。';
       if (!Array.isArray(a.alias) || !a.alias.includes('杨知府')) {
-        a.alias = ['知府大人', '杨知府', '杨大人', '临江知府', '杨老大人', '采儿父亲', '采儿她爹', '岳父大人', '岳父', '岳丈'];
+        a.alias = ['知府大人', '杨知府', '杨大人', '杨侍郎', '临江知府', '杨老大人', '杨岳父', '采儿父亲', '采儿她爹'];
       }
     }
     const off = world.court.offices[post];

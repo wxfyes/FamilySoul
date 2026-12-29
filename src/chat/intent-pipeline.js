@@ -27,17 +27,23 @@ const GROUP_WORDS = /^(?:都|全都|全|各|各自|大伙|大家|大家伙|诸�
 export function parseSummonTarget(rawText, recentMessages = []) {
   const text = String(rawText || '');
   const say = text.trim();
+  // 严禁把相公自述来访（如“岳父，我来了”、“我来看你了”、“我来拜访你”）误判为隔空召唤别人！
+  if (/(?:我来(?:了|看|见|拜访|请安|给您|陪你|找你)|前来拜访|登门拜访)/.test(say) && !/(?:让|叫|命|唤|打发|派人叫|把|传唤).{1,6}(?:过来|来一趟|到跟前)/.test(say)) {
+    return null;
+  }
   let targetName = null;
 
-  // 严格排除动词与方位词（如"进来两个护院"、"叫护院进来"）
-  const m1 = /(?:让|叫|命|请|唤|打发|派人叫|把)?\s*([^去回到往先来叫让请过进出入退走\s]{2,4})\s*(?:叫|请|唤)?\s*(?:过来|过来吧|来|来吧|来一趟|来一下|来正房|到这来|到这里|到跟前|来伺候)/.exec(say);
-  const m2 = /(?:叫|唤|请|传)\s*([^去回到往先来叫让请过进出入退走\s]{2,4})\s*(?:来吧|过来|到跟前来|进屋|进厅)/.exec(say);
+  // 严格排除动词、代词与方位词（如"进来两个护院"、"叫护院进来"、"岳父，我来了"）
+  const m1 = /(?:让|叫|命|请|唤|打发|派人叫|把)?\s*([^去回到往先来叫让请过进出入退走我你他她它\s，。！？、；：]{2,4})\s*(?:叫|请|唤)?\s*(?:过来|过来吧|来|来吧|来一趟|来一下|来正房|到这来|到这里|到跟前|来伺候)/.exec(say);
+  const m2 = /(?:叫|唤|请|传)\s*([^去回到往先来叫让请过进出入退走我你他她它\s，。！？、；：]{2,4})\s*(?:来吧|过来|到跟前来|进屋|进厅)/.exec(say);
   if (m1 && !NOT_A_NAME.test(m1[1])) targetName = m1[1];
   else if (m2 && !NOT_A_NAME.test(m2[1])) targetName = m2[1];
 
   if (targetName) {
     targetName = targetName.replace(/[，。！？、；：\s\d个名位两]+/g, '').trim();
-    if (targetName.length < 2 || NOT_A_NAME.test(targetName)) targetName = null;
+    if (targetName.length < 2 || NOT_A_NAME.test(targetName) || /^(?:岳父|岳母|岳丈|老丈人|大人|夫人|娘子|姑娘|小姐)$/.test(targetName)) {
+      targetName = null;
+    }
   }
 
   // 承接上一轮：若相公说"叫来吧/叫她来/快叫来/催催"，回溯上一轮相公呼唤的名字

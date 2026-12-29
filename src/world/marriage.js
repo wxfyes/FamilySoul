@@ -648,6 +648,17 @@ export function syncInLawsGraph(world) {
     }
     if (roleOverride) parent.role = roleOverride;
     if (city && !parent.city) parent.city = city;
+    // 为每位岳父/岳母写入带姓专属别名（如「苏岳父」「陆岳父」），同时清洗独占通用「岳父/岳丈」别名，防止多岳父抢麦
+    const pSur = String(parent.name || '').slice(0, 1);
+    const cleanedAlias = (Array.isArray(parent.alias) ? parent.alias : [])
+      .filter((al) => al && !/^(?:岳父|岳父大人|岳丈|老丈人)$/.test(al));
+    const addAliases = kind === 'father'
+      ? [`${pSur}岳父`, `${pSur}老大人`, ...(String(parent.role || '').includes('翰林') ? [`${pSur}学士`, `${pSur}翰林`, `${pSur}大人`] : [])]
+      : [`${pSur}岳母`, `${pSur}夫人`];
+    for (const aa of addAliases) {
+      if (aa && !cleanedAlias.includes(aa)) cleanedAlias.push(aa);
+    }
+    parent.alias = cleanedAlias;
 
     if (estateId) {
       ensureEstate(estateId, { name: estateName, city: city || parent.city || '临江府', owner: kind === 'father' ? parent.id : (wife.father || parent.id) });
@@ -754,6 +765,30 @@ export function syncInLawsGraph(world) {
       suFather.home = 'capital_su_mansion';
       suFather.location = 'capital_su_mansion';
       suFather.marital = 'married';
+      suFather.residence = { type: 'own', placeId: 'capital_su_mansion' };
+      suFather.schedule = [
+        { at: 7, do: '在书房研读经史典籍', place: 'capital_su_mansion' },
+        { at: 12, do: '在京城·苏翰林府中堂用午膳会客', place: 'capital_su_mansion' },
+        { at: 18, do: '在苏翰林府正厅品茗待客', place: 'capital_su_mansion' },
+      ];
+    }
+
+    // 合并旧孤儿「京城·苏宅 (place_101)」及其子房间到唯一正统「京城·苏翰林府 (capital_su_mansion)」，
+    // 同时将在苏宅被误召滞留的杨慎之等外地人归位，杜绝重复苏府两头跑空！
+    for (const a of Object.values(world.actors)) {
+      if (!a || a.dead) continue;
+      if (String(a.location || '') === 'place_101' || String(a.location || '').startsWith('place_101__')) {
+        if (a.id === suFather.id || a.id === 'inlaw_su_mother') {
+          a.location = 'capital_su_mansion';
+        } else if (a.id === 'yangshenzhi') {
+          a.location = world.places?.yang_mansion ? 'yang_mansion' : 'gov_临江府';
+        }
+      }
+    }
+    for (const plKey of Object.keys(world.places)) {
+      if (plKey === 'place_101' || plKey.startsWith('place_101__')) {
+        delete world.places[plKey];
+      }
     }
 
     bindParent(suQingli, suFather, 'father', {

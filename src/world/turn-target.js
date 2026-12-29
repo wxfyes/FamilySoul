@@ -6,10 +6,14 @@ export function actorSeniority(a) {
   const role = String(a.role || '');
   const title = String(a.title || '');
   const name = String(a.name || '');
-  // 0. 朝廷重臣与地方大员（知府、巡抚、尚书、总兵、提督、知县等，公堂政务执掌大印，公权至高）
-  if (/知府|巡抚|尚书|总兵|提督|都司|太守|布政使|按察使|知县|县令|大人/.test(role)
-      || /知府|巡抚|尚书|大人/.test(title)) {
+  // 0. 朝廷重臣、翰林清流与地方大员（尚书、侍郎、知府、学士、编修、御史、提督等）
+  if (/知府|巡抚|尚书|侍郎|学士|编修|翰林|御史|内阁|宰相|首辅|总兵|提督|都司|太守|布政使|按察使|知县|县令|大人/.test(role)
+      || /知府|巡抚|尚书|侍郎|学士|翰林|大人/.test(title)) {
     return 1100 + (Number(a.age) || 30);
+  }
+  // 0.5 岳父 / 岳母长辈亲家尊位
+  if (a.inLawOf) {
+    return (a.inLawKind === 'father' ? 1060 : 1020) + (Number(a.age) || 45);
   }
   // 1. 正妻与并嫡平妻最高（内宅主母执掌中馈）
   if (/正妻|正室|发妻|大娘子|平妻|并嫡/.test(role) || a.id === 'waner' || a.id === 'yangzhenhua') return 1000;

@@ -140,6 +140,16 @@ export function findTargetActorInText(actors, text) {
 
   const candidates = [];
 
+  // 0. 显式 @姓名 点名：最高绝对优先级（用户主动 @谁 就必须由谁答！）
+  const atMatches = [...str.matchAll(/@([\u4e00-\u9fa5]{2,5})/g)];
+  for (const am of atMatches) {
+    const atName = am[1];
+    const hitAt = list.find((a) => a.name === atName || (a.name.length >= 3 && a.name.endsWith(atName)));
+    if (hitAt) {
+      candidates.push({ actor: hitAt, pos: 0, score: 120 });
+    }
+  }
+
   // 1. 全名直接命中
   for (const a of list) {
     let pos = str.indexOf(a.name);
@@ -149,7 +159,9 @@ export function findTargetActorInText(actors, text) {
     }
     if (Array.isArray(a.alias)) {
       for (const al of a.alias) {
-        if (al && str.includes(al)) {
+        // 屏蔽通用岳父称谓别名独占，防止单说「岳父」被某个老丈人独占抢麦
+        if (!al || /^(?:岳父|岳父大人|岳丈|老丈人)$/.test(al)) continue;
+        if (str.includes(al)) {
           candidates.push({ actor: a, pos: str.indexOf(al), score: 90 });
         }
       }
@@ -166,26 +178,31 @@ export function findTargetActorInText(actors, text) {
     }
   }
 
-  // 3. 古风称谓组合精准命中（姓氏/名首字 + 尊称后缀，按古代官阶身份分类对齐）
-  const honorificRe = /([\u4e00-\u9fa5]{1,2})(大人|知府|知县|府尹|知州|通判|同知|巡抚|总兵|提督|都司|参将|太守|道台|使君|官爷|老爷|千金|大小姐|二小姐|小姐|姑娘|闺秀|娘子|大娘子|二娘子|夫人|少夫人|太太|掌柜|大掌柜|老板娘|老板|朝奉|大厨|管事|头领|姐姐|妹妹|公子|少爷|典吏|书吏)/g;
+  // 3. 古风称谓组合精准命中（姓氏/名首字 + 尊称后缀，按古代官阶身份与岳家姻亲分类对齐）
+  const honorificRe = /([\u4e00-\u9fa5]{1,2})(大人|知府|知县|府尹|知州|通判|同知|巡抚|总兵|提督|都司|参将|太守|道台|使君|官爷|老爷|侍郎|尚书|御史|学士|编修|翰林|岳父|岳丈|岳母|千金|大小姐|二小姐|小姐|姑娘|闺秀|娘子|大娘子|二娘子|夫人|少夫人|太太|掌柜|大掌柜|老板娘|老板|朝奉|大厨|管事|头领|姐姐|妹妹|公子|少爷|典吏|书吏)/g;
   let m;
   while ((m = honorificRe.exec(str)) !== null) {
     const prefix = m[1];
     const suffix = m[2];
 
-    const isOfficialHonorific = /大人|知府|知县|府尹|知州|通判|同知|巡抚|总兵|提督|都司|参将|太守|道台|使君|官爷|老爷|典吏|书吏/.test(suffix);
+    const isInLawHonorific = /岳父|岳丈|岳母/.test(suffix);
+    const isOfficialHonorific = /大人|知府|知县|府尹|知州|通判|同知|巡抚|总兵|提督|都司|参将|太守|道台|使君|官爷|老爷|侍郎|尚书|御史|学士|编修|翰林|典吏|书吏/.test(suffix);
     const isMaidenHonorific = /千金|大小姐|二小姐|小姐|姑娘|闺秀/.test(suffix);
     const isWifeHonorific = /娘子|大娘子|二娘子|夫人|少夫人|太太/.test(suffix);
     const isMerchantHonorific = /掌柜|大掌柜|老板娘|老板|朝奉|大厨|管事|头领/.test(suffix);
 
-    // 第一优先：姓氏匹配 且 身份分类100%相符（高优先级命中国家印绶命官/名门闺秀/主母掌柜）
+    // 第一优先：姓氏匹配 且 身份分类100%相符（高优先级命中岳父岳母/国家印绶命官/名门闺秀/主母掌柜）
     const exactCategoryHit = list.find((a) => {
       const nameMatch = a.name.startsWith(prefix) || a.name.includes(prefix);
       if (!nameMatch) return false;
       const roleStr = `${a.role || ''} ${a.title || ''}`;
+      if (isInLawHonorific) {
+        const wantMom = /岳母/.test(suffix);
+        return Boolean(a.inLawOf) && (wantMom ? a.inLawKind === 'mother' : a.inLawKind !== 'mother');
+      }
       if (isOfficialHonorific) {
-        // 官场尊称：必须是官员/命官/衙门长官，绝对严禁将千金小姐或家眷认作“大人”
-        const isOfficial = /知府|知县|官员|府尹|通判|同知|巡抚|总兵|提督|都司|参将|太守|道台|布政使|按察使|县令|县丞|主簿|典吏|书吏|书办|捕头|官|大人/.test(roleStr);
+        // 官场尊称：必须是官员/命官/翰林/衙门长官，绝对严禁将千金小姐或家眷认作“大人”
+        const isOfficial = /知府|知县|官员|府尹|通判|同知|巡抚|总兵|提督|都司|参将|太守|道台|布政使|按察使|侍郎|尚书|御史|学士|编修|翰林|县令|县丞|主簿|典吏|书吏|书办|捕头|官|大人|老爷/.test(roleStr);
         const isDaughter = /千金|大小姐|小姐|闺秀|丫鬟|侍女/.test(roleStr);
         return isOfficial && !isDaughter;
       }
@@ -241,11 +258,26 @@ export function findTargetActorInText(actors, text) {
     }
   }
 
+  // 3.5 不带姓氏单呼「岳父 / 岳丈 / 老丈人 / 岳母」：仅在传入的在场列表中精确只有一位岳父/岳母时命中
+  if (candidates.length === 0) {
+    if (/(?:岳父|岳丈|老丈人)/.test(str)) {
+      const inLawDads = list.filter((a) => a.inLawOf && a.inLawKind === 'father');
+      if (inLawDads.length === 1) {
+        candidates.push({ actor: inLawDads[0], pos: str.search(/岳父|岳丈|老丈人/), score: 88 });
+      }
+    } else if (/岳母|丈母娘/.test(str)) {
+      const inLawMoms = list.filter((a) => a.inLawOf && a.inLawKind === 'mother');
+      if (inLawMoms.length === 1) {
+        candidates.push({ actor: inLawMoms[0], pos: str.search(/岳母|丈母娘/), score: 88 });
+      }
+    }
+  }
+
   if (candidates.length === 0) return null;
 
-  // 排序原则：文本中越早出现的人（pos 越小）优先！
-  // 比如“采儿，把婉儿叫来”：“采儿”在最前（pos=0），采儿是对话主语，婉儿是被叫来的第三人！
+  // 排序原则：显式 @点名 (score>=120) 绝对优先；否则文本中越早出现的人（pos 越小）优先！
   candidates.sort((x, y) => {
+    if ((x.score >= 120) !== (y.score >= 120)) return y.score - x.score;
     if (x.pos !== y.pos) return x.pos - y.pos;
     return y.score - x.score;
   });

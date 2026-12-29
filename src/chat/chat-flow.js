@@ -999,6 +999,12 @@ export async function runChat(svc, { text = '', modality = 'text', profileKey = 
         } else if (/千金|大小姐|名门闺秀|才女|少奶奶|少夫人|琴师|医女/.test(tRoleStr) || tAid.startsWith('admirer_')) {
           const selfShort = tName.length >= 2 ? tName.slice(-2) : tName;
           personaRule = `【${tLabel}】乃「${tName}」（${tRoleStr || '名门佳人'}），绝不是杨采儿或其他人！自称用「我/小女子/奴家/${selfShort}」，称相公「太保大人/王大人/大帅/王甯」，严禁冒认他人姓名或自称老夫。`;
+        } else if (tActor.inLawOf && tAid !== 'yangshenzhi') {
+          const wifeName = tActor.inLawWifeName || '小女';
+          const isMom = tActor.inLawKind === 'mother';
+          personaRule = isMom
+            ? `【${tLabel}】乃相公爱妻「${wifeName}」之亲生母亲（岳母），温婉慈爱、以一品女婿为荣，自称「老身/我」，亲切称相公「贤婿/姑爷」。`
+            : `【${tLabel}】乃相公爱妻「${wifeName}」之亲生父亲（岳父，${tRoleStr || '名门老爷'}），儒雅稳重、真心护着自家女儿与一品女婿，自称「老夫/鄙人」，称相公「贤婿/太保贤婿」（绝不可装作不认识或让旁人抢答）。`;
         } else if (/知府|慎之/.test(tName) || (/知府|巡抚|布政使/.test(tRoleStr) && !/千金|小姐|闺秀/.test(tRoleStr))) {
           const offHus = getHusbandOfficialInfo(wTurn);
           const husFatherCall = offHus.hasOffice ? (offHus.highestTitle.includes('提督') ? '大帅/贤婿' : `${offHus.shortCall}/贤婿`) : '贤婿/贤契';

@@ -762,7 +762,7 @@ export function healWorld(world) {
         household: false,
         home: 'yang_mansion',
         location: govPlace,
-        alias: ['知府大人', '杨知府', '杨大人', '临江知府', '杨老大人', '采儿父亲', '采儿她爹', '岳父大人', '岳父', '岳丈'],
+        alias: ['知府大人', '杨知府', '杨大人', '杨侍郎', '临江知府', '杨老大人', '杨岳父', '采儿父亲', '采儿她爹'],
         daughter: 'yangzhenhua',
         relations: {
           husband: { trust: 40, desire: 0, fear: 0, grievance: 0 },
@@ -804,7 +804,7 @@ export function healWorld(world) {
       if ((Number(prefect.relations.husband.trust) || 0) < 40) {
         prefect.relations.husband.trust = 40;
       }
-      prefect.alias = ['知府大人', '杨知府', '杨大人', '临江知府', '杨老大人', '采儿父亲', '采儿她爹', '岳父大人', '岳父', '岳丈'];
+      prefect.alias = ['知府大人', '杨知府', '杨大人', '杨侍郎', '临江知府', '杨老大人', '杨岳父', '采儿父亲', '采儿她爹'];
       if (!Array.isArray(prefect.schedule) || prefect.schedule.length === 0) {
         prefect.schedule = [
           { at: 7, do: '乘轿前往临江府衙升堂', place: govPlace },
