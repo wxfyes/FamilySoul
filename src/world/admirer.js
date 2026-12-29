@@ -498,16 +498,91 @@ export function ensureElegantLadyVenues(world) {
 }
 
 /**
- * 统一确保 11 位红颜各自入住专属独立私密雅室，并彻底清场驱离混入雅室的路人/媒婆/市井 NPC（幂等单一入口）
+ * 通用规则：为任意府外佳人（含天道/生成器未来新造的红颜）自动确保一间专属独立私密雅室（单一入口）
+ * 判定：若她发了密信或在约会，却身处含路人的公共大堂/街道，自动派生专属雅室并迁入，从此不再依赖手工名单！
+ */
+export function ensureActorPrivateSanctuary(world, actor) {
+  if (!world || !actor || actor.dead || actor.jailed || actor.household || actor.spouse === 'husband') return null;
+  world.places = world.places || {};
+
+  // 1. 若属预设 11 位红颜，直接归属其既定专属雅室
+  const preset = PRESET_ADMIRERS.find((s) => s.id === actor.id);
+  if (preset && preset.location && world.places[preset.location]) {
+    const target = preset.location;
+    if (actor.home !== target) actor.home = target;
+    if (actor.location !== target) actor.location = target;
+    return target;
+  }
+
+  // 2. 若已在紫禁城独立寝殿（非公共御花园/宫门）或已在自己的专属 privateSanctuary，直接复用
+  const curId = String(actor.location || actor.home || '');
+  const curPl = world.places[curId];
+  if (curPl?.privateSanctuary && String(curPl.sanctuaryOwner || '') === String(actor.id)) {
+    return curId;
+  }
+  if (curId.startsWith('palace_') && !/garden|gate|qianqing|cining/.test(curId) && actor.royal) {
+    return curId;
+  }
+
+  // 3. 若已有历史为她派生过的专属雅室，直接复用
+  const existing = Object.values(world.places).find(
+    (p) => p && p.privateSanctuary && String(p.sanctuaryOwner || '') === String(actor.id),
+  );
+  if (existing) {
+    actor.home = existing.id;
+    actor.location = existing.id;
+    return existing.id;
+  }
+
+  // 4. 动态派生专属私密雅室：基于她当前公共场所（或所在城市主雅地）建一间独立清静雅阁
+  const city = String(curPl?.city || actor.city || (curId.startsWith('capital_') ? '京城' : '临江府'));
+  const parentId = (curPl && !curPl.privateSanctuary)
+    ? curId
+    : (city === '京城' ? 'capital_street' : 'linjiang_pavilion');
+  const parentPl = world.places[parentId];
+  const parentName = String(parentPl?.name || (city === '京城' ? '京城·雅轩' : '临江·雅阁')).replace(/[（(][^）)]+[）)]$/, '');
+  const cleanKey = String(actor.id || 'lady').replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 32);
+  const newId = `${parentId}__sanctuary_${cleanKey}`;
+  const shortName = String(actor.name || '佳人').slice(-2);
+
+  if (!world.places[newId]) {
+    world.places[newId] = {
+      id: newId,
+      name: `${parentName}·${shortName}雅室`,
+      city,
+      kind: '私密雅室',
+      use: 'private_room',
+      access: 'private_invite',
+      privateSanctuary: true,
+      sanctuaryOwner: actor.id,
+      fallbackPublic: parentId,
+      public: true,
+      exits: [parentId, city === '京城' ? 'capital_street' : 'street'].filter((x, i, arr) => x && arr.indexOf(x) === i),
+      desc: `${parentName}深处一间屏退闲杂的独立清静雅室，帘幕低垂、暗香浮动，专供${actor.name}独候私叙。`,
+    };
+  }
+  actor.home = newId;
+  actor.location = newId;
+  actor.schedule = [
+    { at: 9, do: '在雅室品茗理妆', place: newId },
+    { at: 15, do: '临窗候客闲读', place: newId },
+    { at: 20, do: '回雅室剪烛歇息', place: newId },
+  ];
+  return newId;
+}
+
+/**
+ * 统一确保 11 位红颜 + 所有带未核销密信的动态佳人各自入住专属独立私密雅室，并彻底清场驱离混入雅室的路人/媒婆/市井 NPC（幂等单一入口）
  * 效果：相公无论从哪封红颜密信或地图前往红颜处，永远是二人独处、零电灯泡围观！
  */
 export function ensureAdmirerSanctuaries(world) {
-  if (!world || !world.actors) return { migratedAdmirers: 0, evictedBystanders: 0, updatedInvites: 0 };
+  if (!world || !world.actors) return { migratedAdmirers: 0, evictedBystanders: 0, updatedInvites: 0, dynamicCreated: 0 };
   ensureElegantLadyVenues(world);
 
   let migratedAdmirers = 0;
   let evictedBystanders = 0;
   let updatedInvites = 0;
+  let dynamicCreated = 0;
 
   // 1. 将所有未入府的 PRESET_ADMIRERS 精准锚定到各自专属独立私密雅室，并同步刷新待赴约密信的目标房间
   const publicHalls = new Set([
@@ -540,6 +615,31 @@ export function ensureAdmirerSanctuaries(world) {
     }
   }
 
+  // 1.5 泛化保护：任何非预设的新生成/动态佳人若挂着未核销密信却身处公共拥挤场所（路人 >= 1），自动为其派生专属私密雅室
+  const presetIds = new Set(PRESET_ADMIRERS.map((s) => s.id));
+  for (const a of Object.values(world.actors)) {
+    if (!a || a.dead || a.jailed || a.household || a.royal || a.gender !== 'female' || presetIds.has(a.id)) continue;
+    if (!isInvitePending(a)) continue;
+    const curPl = world.places?.[a.location];
+    if (curPl?.privateSanctuary) continue;
+    const bystanders = Object.values(world.actors).filter(
+      (x) => x && !x.dead && x.id !== 'husband' && x.id !== a.id && x.location === a.location,
+    ).length;
+    if (bystanders >= 1 || publicHalls.has(a.location)) {
+      const hadBefore = Object.keys(world.places || {}).length;
+      const sanctId = ensureActorPrivateSanctuary(world, a);
+      if (sanctId) {
+        if (Object.keys(world.places || {}).length > hadBefore) dynamicCreated++;
+        migratedAdmirers++;
+        if (a.pendingInvite && a.pendingInvite.placeId !== sanctId) {
+          a.pendingInvite.placeId = sanctId;
+          a.pendingInvite.placeName = world.places[sanctId]?.name || sanctId;
+          updatedInvites++;
+        }
+      }
+    }
+  }
+
   // 2. 清场所有 privateSanctuary 私密雅室：除相公与雅室主人外，闲杂路人一律请回对应公共大堂/主街
   for (const [id, a] of Object.entries(world.actors)) {
     if (!a || a.dead || id === 'husband' || String(id).startsWith('usr_')) continue;
@@ -560,7 +660,7 @@ export function ensureAdmirerSanctuaries(world) {
     }
   }
 
-  return { migratedAdmirers, evictedBystanders, updatedInvites };
+  return { migratedAdmirers, evictedBystanders, updatedInvites, dynamicCreated };
 }
 
 /**
@@ -802,7 +902,9 @@ export function pickProactiveAdmirerLetter(world, { forceAnyCity = false, prefer
   const idx = Number(world.flags.admirerRound) || 0;
   const spec = valid[idx % valid.length];
   const actor = world.actors[spec.id];
-  const targetLoc = world.places?.[spec.location] ? spec.location : actor.location;
+  // 赴约前先确保佳人独居专属私密雅室/独立寝殿（非皇室红颜自动锚定或派生私密雅室）
+  const ensuredSanctuary = !spec.isRoyal ? ensureActorPrivateSanctuary(world, actor) : null;
+  const targetLoc = ensuredSanctuary || (world.places?.[spec.location] ? spec.location : actor.location);
 
   // 将佳人稳稳安排在约见雅地/御花园/偏殿候驾，并提升对相公的仰慕与情动值
   if (targetLoc && actor.location !== targetLoc) {

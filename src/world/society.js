@@ -30,34 +30,48 @@ export function collectDrifters(world) {
   };
 }
 
-/** 同类富集：某个地点的人是不是多得不正常 */
+/** 同类富集：某个地点的人是不是多得不正常（占比 >= 35% 或单个室内点 >= 18 人均触发疏散） */
 export function detectDrift(world) {
   const byPlace = {};
   for (const a of Object.values(world.actors || {})) {
     if (!a || a.dead || !a.location) continue;
     byPlace[a.location] = (byPlace[a.location] || 0) + 1;
   }
-  const entries = Object.entries(byPlace).sort((a, b) => b[1] - a[1]);
-  const total = entries.reduce((s, [, n]) => s + n, 0);
+  // 排除街道（由 collectDrifters 专管）、监牢、军营校场、私密雅室（私密雅室由门禁清场，不走公共疏散）
+  const entries = Object.entries(byPlace)
+    .filter(([pid]) => {
+      const pl = world.places?.[pid];
+      if (!pl || pl.privateSanctuary) return false;
+      if (/(street|jail|prison|barracks|drill|garrison)/i.test(pid)) return false;
+      return true;
+    })
+    .sort((a, b) => b[1] - a[1]);
+  const total = Object.values(byPlace).reduce((s, n) => s + n, 0);
   if (total < 8) return null;
   const [topId, topCount] = entries[0] || [];
-  // 超过四成的人挤在同一个地方 = 不对劲
-  if (!topId || topCount / total < 0.35) return null;
+  // 超过 35% 全服人口，或任一单点滞留 >= 18 人 = 不对劲，立即触发疏散
+  if (!topId || (topCount / total < 0.35 && topCount < 18)) return null;
   const topName = world.places?.[topId]?.name || topId;
   const stuck = Object.values(world.actors || {})
-    .filter((a) => a && !a.dead && a.location === topId && a.id !== 'husband' && !a.humanBound)
+    .filter((a) => a && !a.dead && a.location === topId && a.id !== 'husband' && !a.humanBound && !a.royal && !a.household && a.origin !== 'admirer')
     .slice(0, 28)
     .map((a) => ({ id: a.id, name: a.name, role: a.role || '' }));
   if (stuck.length < 6) return null;
   return { placeId: topId, placeName: topName, count: topCount, total, stuck };
 }
 
-/** 拼给天道看的一页现状 */
+/** 拼给天道看的一页现状（严格排除私密雅室与后宅寝室，防止路人被分流进闺房） */
 export function buildDriftPrompt(world, drift) {
   const places = Object.entries(world.places || {})
-    .filter(([, p]) => p && p.name && !p.private)
+    .filter(([, p]) => {
+      if (!p || !p.name || p.private || p.privateSanctuary) return false;
+      const acc = String(p.access || '');
+      if (acc === 'private_invite' || acc === 'private' || acc.startsWith('family')) return false;
+      if (p.use === 'private_room') return false;
+      return true;
+    })
     .slice(0, 120)
-    .map(([id, p]) => `${p.name}`)
+    .map(([, p]) => `${p.name}`)
     .join('、');
 
   const people = drift.stuck
@@ -121,6 +135,7 @@ export function applyPlacements(world, text) {
     const a = byName.get(String(item?.name || ''));
     const placeId = nameToId.get(String(item?.place || ''));
     if (!a || !placeId || a.dead || a.id === 'husband' || a.humanBound) continue;
+    if (world.places?.[placeId]?.privateSanctuary) continue;
     if (a.intimacy?.ritual === 'unlocked') continue;
     if (onDuty.has(a.id)) continue;   // 当值的人不动
     const moved = a.location !== placeId;

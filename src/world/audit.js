@@ -11,6 +11,7 @@
 import { hireStaff } from './employment.js';
 import { moveActor } from './position.js';
 import { MEMORY_CAP } from './memory.js';
+import { ensureAdmirerSanctuaries } from './admirer.js';
 
 
 function walkNumbers(obj, pathStr, out, depth = 0) {
@@ -374,6 +375,23 @@ export function inspectStructure(world) {
     }
   }
 
+  // 雅室混入闲杂人等 & 公共室内场所严重过度拥挤（>= 22 人）纳入每日结构体检
+  const occCountByPlace = new Map();
+  for (const [id, a] of Object.entries(actors)) {
+    if (!a || a.dead || !a.location) continue;
+    occCountByPlace.set(a.location, (occCountByPlace.get(a.location) || 0) + 1);
+    const pl = places[a.location];
+    if (pl?.privateSanctuary && id !== 'husband' && !String(id).startsWith('usr_') && String(pl.sanctuaryOwner || '') !== String(id)) {
+      issues.push({ kind: 'sanctuary_intruder', who: a.name, id, detail: `误入私密雅室「${pl.name || pl.id}」` });
+    }
+  }
+  for (const [pid, cnt] of occCountByPlace.entries()) {
+    if (cnt < 22) continue;
+    const pl = places[pid];
+    if (!pl || pl.privateSanctuary || /(street|jail|prison|barracks|drill|garrison)/i.test(pid)) continue;
+    issues.push({ kind: 'crowd', id: pid, who: pl.name || pid, detail: `「${pl.name || pid}」滞留 ${cnt} 人过度拥挤` });
+  }
+
   return issues;
 }
 
@@ -467,6 +485,61 @@ export function applyRepairs(world, text) {
     const back = world.places.street ? 'street' : Object.keys(world.places).find((k) => k !== id);
     if (back) { pl.exits = [back]; fixed += 1; }
   }
+
+  // 零 token 自动自愈：对齐所有预设及动态红颜私密雅室、清走误闯雅室的路人
+  try {
+    const sanct = ensureAdmirerSanctuaries(world);
+    fixed += (sanct.migratedAdmirers || 0) + (sanct.evictedBystanders || 0) + (sanct.updatedInvites || 0);
+  } catch { /* 忽略 */ }
+
+  // 零 token 过度拥挤分流：任一室内场所滞留 >= 22 人时，把超出 18 人的普通闲杂 NPC 均衡疏散到同城其它公共场所
+  try {
+    const onDuty = new Set();
+    for (const prop of world.assets?.properties || []) {
+      for (const sid of prop?.staffIds || []) onDuty.add(sid);
+    }
+    const byPlace = new Map();
+    for (const a of Object.values(world.actors || {})) {
+      if (!a || a.dead || !a.location) continue;
+      const arr = byPlace.get(a.location) || [];
+      arr.push(a);
+      byPlace.set(a.location, arr);
+    }
+    const publicPoolByCity = (cityName) => Object.entries(world.places || {})
+      .filter(([pid, pl]) => {
+        if (!pl || pl.privateSanctuary || pl.private || pl.use === 'private_room') return false;
+        if (/(jail|prison|barracks|drill|garrison|mansion|husband_room|palace_)/i.test(pid)) return false;
+        const acc = String(pl.access || '');
+        if (acc.startsWith('family') || acc === 'private_invite' || acc === 'private' || acc === 'restricted') return false;
+        const c = String(pl.city || (pid.startsWith('capital_') ? '京城' : '临江府'));
+        return c === cityName;
+      })
+      .map(([pid]) => pid);
+
+    for (const [pid, occs] of byPlace.entries()) {
+      if (occs.length < 22) continue;
+      const pl = world.places?.[pid];
+      if (!pl || pl.privateSanctuary || /(street|jail|prison|barracks|drill|garrison)/i.test(pid)) continue;
+      const city = String(pl.city || (pid.startsWith('capital_') ? '京城' : '临江府'));
+      const targets = publicPoolByCity(city).filter((t) => t !== pid && (byPlace.get(t)?.length || 0) < 16);
+      if (!targets.length) continue;
+      const movable = occs.filter(
+        (a) => a.id !== 'husband' && !a.humanBound && !a.household && !a.royal && !a.inLawOf && a.origin !== 'admirer' && !onDuty.has(a.id),
+      );
+      let excess = Math.min(movable.length, occs.length - 18);
+      let tIdx = 0;
+      for (const a of movable) {
+        if (excess <= 0) break;
+        const dest = targets[tIdx++ % targets.length];
+        const mv = moveActor(world, a.id, dest, 'world', '疏散过度拥挤');
+        if (mv?.ok) {
+          if (a.home === pid) a.home = dest;
+          fixed += 1;
+          excess -= 1;
+        }
+      }
+    }
+  } catch { /* 忽略 */ }
 
   return { fixed, fromDm: fixes.length };
 }
